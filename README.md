@@ -4,11 +4,6 @@
   <strong>Multi-vector retrieval for protein–partner interactions</strong>
 </p>
 
-<p align="center">
-  <a href="https://www.biorxiv.org/content/10.64898/2026.09.19.752878v1"><img src="https://img.shields.io/badge/bioRxiv-preprint-8F243E" alt="bioRxiv preprint"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT license"></a>
-</p>
-
 ![A single vector per protein gives one comparison. ColBERT-PPI represents each residue with its own vector. Five colored residues and their matching arrows illustrate how local comparisons form an m × n similarity matrix.](docs/multi-vector.png)
 
 ColBERT-PPI ranks candidate protein or RNA partners for a query protein. It encodes **one vector per residue or nucleotide**. For two chains of lengths *m* and *n*, the model aggregates an *m* × *n* matrix of local similarities into a single score for the pair.
@@ -47,7 +42,7 @@ python src/predict.py
 
 ### Score your own protein pairs
 
-Install [Foldseek](https://github.com/steineggerlab/foldseek#installation) and save each chain in a separate PDB file with up to 1,024 residues. The structures do not need to be aligned.
+Install [Foldseek](https://github.com/steineggerlab/foldseek#installation) and save each chain in a separate PDB file. The structures do not need to be aligned.
 
 Create `pairs.csv` in the repository root. Use a unique ID for each pair and paths relative to the CSV file. Here, one query protein has two candidate partners.
 
@@ -86,9 +81,16 @@ The command reads the [tokenized protein–RNA pairs](data/examples/pri/predict.
 
 ## Output
 
-`predict.py` prints a JSON array with one entry per pair, in input order. Each entry contains the original `pair_id` and a numeric `score`. The protein–protein example writes `data/results/ppi/predictions.json`. Use `--output` to choose another path.
+### PPI scores
 
-The example scores below are rounded to four decimal places.
+`predict.py` reports **one score per protein pair**. To rank candidates for the same query protein, sort by decreasing `score`.
+
+The default JSON output contains `pair_id` and `score` in input order. The script prints the results and saves them to `data/results/ppi/predictions.json`. Use `--output` to choose another path.
+
+<details>
+<summary>View the example predictions</summary>
+
+Scores are rounded to four decimal places.
 
 ```json
 [
@@ -103,11 +105,19 @@ The example scores below are rounded to four decimal places.
 ]
 ```
 
-To rank partners for the same query, **sort by decreasing score**. Scores measure relative compatibility. They do not estimate interaction probabilities or binding affinities.
+</details>
+
+### Interface scores
+
+Each residue’s interface score is its **highest similarity to any residue on the partner chain**. To obtain these scores in Python, take the row and column maxima of `raw_local_matrix` returned by [`score_protein_pair`](src/colbert_ppi/scoring.py). Rows correspond to the first chain and columns to the second.
+
+In the released benchmark, PHF7 and UBE2D2 ([PDB 8JWJ](https://www.rcsb.org/structure/8JWJ)) have a **PPI score of 0.0457**. The two views of UBE2D2 compare residue score percentiles (blue to red) with the 29 reference interface residues (teal).
+
+![PHF7 bound to UBE2D2 in PDB 8JWJ. Two matching views of UBE2D2 show predicted score percentiles and the reference interface. The strips below align both tracks across all 147 residues.](docs/interface.png)
+
+[View all 147 residue scores and interface labels](docs/8jwj-chain-b.csv)
 
 ## Citation
-
-Yang H, Lei R, Zhuang Y, Zhang J. [Multi-vector retrieval enables residue-resolved prediction of protein partners by ColBERT-PPI](https://doi.org/10.64898/2026.09.19.752878). *bioRxiv* (2026).
 
 ```bibtex
 @article{yang2026colbertppi,

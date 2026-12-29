@@ -1,8 +1,13 @@
+# Numerical computing
 numpy==2.2.6
 scipy==1.15.3
+
+# Model inference and training
 torch==2.8.0
 transformers==5.12.1
 peft==0.19.1
+
+# Evaluation and plotting
 scikit-learn==1.7.1
 pandas==2.3.2
 matplotlib==3.10.6

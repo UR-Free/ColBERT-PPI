@@ -1,131 +1,142 @@
-# 🧬 ColBERT-PPI
+<h1 align="center">ColBERT-PPI</h1>
 
-Retrieve protein partners with reusable residue-level representations.
-Supports protein–protein (PPI) and protein–RNA (PRI) matching.
+<p align="center">
+  <strong>Multi-vector retrieval for protein–protein and protein–RNA interactions</strong>
+</p>
 
-![Python 3.10](https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white) ![CUDA GPU](https://img.shields.io/badge/CUDA-GPU-76B900?logo=nvidia&logoColor=white) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![bioRxiv preprint](https://img.shields.io/badge/bioRxiv-preprint-8F243E)](https://www.biorxiv.org/content/10.64898/2026.09.19.752878v1)
+<p align="center">
+  <a href="https://www.biorxiv.org/content/10.64898/2026.09.19.752878v1"><img src="https://img.shields.io/badge/bioRxiv-preprint-8F243E" alt="bioRxiv preprint"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT license"></a>
+</p>
 
-[Quick start](#-quick-start) · [Evaluate](#-evaluate) ·
-[Model weights](https://github.com/UR-Free/ColBERT-PPI/releases/tag/v0.2.1-preprint) · [For agent use](#-for-agent-use)
+<p align="center">
+  <a href="#-quick-start">Quick start</a> ·
+  <a href="https://github.com/UR-Free/ColBERT-PPI/releases/tag/v0.2.1-preprint">Model weights</a> ·
+  <a href="data/README.md#custom-ppi-inputs">Custom inputs</a> ·
+  <a href="#-evaluate">Evaluation</a> ·
+  <a href="data/paper/CITATION.cff">Citation</a>
+</p>
 
-[![Fig. 1 — ColBERT-PPI](data/paper/Fig1.png)](data/paper/Fig1.svg)
+![A single-vector model represents myoglobin with one vector. ColBERT-PPI keeps 153 vectors, one for each residue. Five colored dots mark the residues corresponding to the five arrows shown.](docs/multi-vector.png)
 
-*Contact-supervised representations for partner retrieval and interface evidence.
-Click the figure for the vector version.*
+ColBERT-PPI keeps **one vector per residue**. It ranks candidate partners by comparing individual residues and combining their local matches into a score. You can reuse the same protein vectors across many comparisons.
+
+*Five residues of [myoglobin](https://www.rcsb.org/structure/1MBN) and their vectors are shown in matching colors.* [Drawing code](docs/draw_overview.py)
 
 ## 🚀 Quick start
 
-**Requirements:** Linux · Conda · CUDA GPU
+### Check the scorer on CPU
+
+Start with the bundled vectors on Linux. This check needs only NumPy and SciPy.
 
 ```bash
-# Get the code
 git clone https://github.com/UR-Free/ColBERT-PPI.git
 cd ColBERT-PPI
-
-# Create the environment and install dependencies
 conda create -n colbert-ppi python=3.10 -y
 conda activate colbert-ppi
-pip install -r requirements.txt
+python -m pip install numpy==2.2.6 scipy==1.15.3
+python src/check_example.py
+```
 
-# Download PPI model weights and the reference bank into data/weights/ppi/
+Expect `"status": "PASS"`. No GPU or model weights are needed.
+
+### Score protein pairs on GPU
+
+Install the remaining dependencies and download the PPI checkpoint and reference bank.
+
+```bash
+python -m pip install -r requirements.txt
 python src/download.py ppi
 ```
 
-Download [SaProt_650M_PDB](https://huggingface.co/westlake-repl/SaProt_650M_PDB)
-into `data/weights/backbones/SaProt_650M_PDB/`, including its configuration,
-weights and tokenizer files. Run the bundled protein-pair example:
+From [SaProt_650M_PDB](https://huggingface.co/westlake-repl/SaProt_650M_PDB/tree/main), download `pytorch_model.bin`, `config.json`, `vocab.txt`, `tokenizer_config.json` and `special_tokens_map.json` into `data/weights/backbones/SaProt_650M_PDB/`. Then score the [example pairs](data/examples/ppi/predict.json).
 
 ```bash
-# Score the bundled protein pairs on GPU using config/ppi.json
 python src/predict.py
 ```
 
-> **GPU:** Defaults to `cuda:0`. Set `CUDA_VISIBLE_DEVICES=1` to select another GPU.
+The script writes `pair_id` and `score` to `data/results/ppi/predictions.json`. **Higher scores rank first.** Scores measure relative compatibility. They do not estimate binding probabilities or affinities.
 
-**Output:** `data/results/ppi/predictions.json`. Higher scores indicate stronger
-matches; scores are not probabilities.
-
-For your own proteins, follow the [PDB input example](data/README.md#custom-ppi-inputs), then:
-
-```bash
-# Score your prepared protein pairs instead of the bundled example
-python src/predict.py --input data/user/pairs.json
-```
+- [GPU selection](config/ppi.json) defaults to `cuda:0`. Use `CUDA_VISIBLE_DEVICES=1 python src/predict.py` for GPU 1.
+- For your own pairs, start with one PDB per chain. Follow the [Foldseek guide](data/README.md#custom-ppi-inputs), then run `python src/predict.py --input data/user/pairs.json`.
 
 ## 📊 Evaluate
 
+Download the benchmark inputs, labels and saved predictions once.
+
 ```bash
-# Download benchmark inputs, labels and saved predictions into data/benchmarks/
 python src/download.py benchmarks
-
-# Run the PPI model on the test set and calculate retrieval metrics
-python src/evaluate.py --task ppi --split test
 ```
 
-This runs the model on GPU and saves results under `data/results/ppi/evaluation/`.
-To recalculate paper metrics from the supplied predictions instead:
+| Goal | Command | Results |
+| --- | --- | --- |
+| Recalculate paper metrics from saved predictions | `python src/reproduce.py` | `data/results/reproduce/reproduction.json` |
+| Run the PPI model on the test set | `python src/evaluate.py --task ppi --split test` | `data/results/ppi/evaluation/test/` |
 
-```bash
-# Recalculate metrics from saved predictions, without running the model
-python src/reproduce.py
-```
+Only the second command requires the [PPI model](data/README.md#released-readouts), its reference bank and SaProt.
 
-Only two checkpoints are distributed: **ColBERT-PPI epoch 69** and **PRI with
-100% PPI initialization, seed 42, epoch 32**. The PRI checkpoint has the best
-validation AUPRC among the three 100% PPI seeds. Downloads verify the
-[asset checksums and model identities](data/weights/manifest.json).
+## Models and examples
+
+The downloader checks each archive against the [release manifest](data/weights/manifest.json) before extraction.
+
+| Task | Checkpoint | Required backbones |
+| --- | --- | --- |
+| Protein–protein (PPI) | Epoch 69, with reference bank | SaProt |
+| Protein–RNA (PRI) | 100% PPI initialization, seed 42, epoch 32 | SaProt and ERNIE-RNA |
 
 <details>
-<summary>🛠️ <strong>Protein–RNA, training and manual downloads</strong></summary>
+<summary><strong>Score protein–RNA pairs</strong></summary>
 
-PRI additionally uses the official [ERNIE-RNA source and weights](https://github.com/Bruce-ywj/ERNIE-RNA).
-Set their paths in `config/pri.json`, then:
+The PRI model compares protein residues with RNA nucleotides. Keep the SaProt files, download the [ERNIE-RNA code and weights](https://github.com/Bruce-ywj/ERNIE-RNA) and set `ernie_code` and `ernie_checkpoint` in [config/pri.json](config/pri.json).
 
 ```bash
-# Use a pip version compatible with the older fairseq dependencies
-pip install 'pip<24.1'
-pip install -r config/requirements-pri.txt
-
-# Download the selected protein–RNA model weights into data/weights/pri/
+python -m pip install 'pip<24.1'
+python -m pip install -r config/requirements-pri.txt
 python src/download.py pri
-
-# Score the bundled protein–RNA pairs on GPU using config/pri.json
 python src/predict.py --task pri
 ```
 
-The older fairseq dependency requires Python 3.10 and may need a C/C++ compiler.
-PRI examples are tokenized; raw RNA preprocessing is not included.
+The examples use pretokenized RNA. For new RNA sequences, you must supply your own preprocessing. The fairseq dependency requires Python 3.10 and may need a C/C++ compiler.
 
-`python src/train.py --task ppi` (or `pri`) runs a one-epoch demo on ten pairs.
-Full original training data and its preprocessing are not included; demo
-metrics are not manuscript benchmark results.
+The PRI checkpoint had the highest [validation AUPRC](data/weights/manifest.json) among the three seeds with 100% PPI initialization.
 
-For an existing release ZIP, use `python src/download.py ppi --archive /path/to/file.zip`.
-Extraction refuses to overwrite existing files. While the repository is private,
-downloading requires an authorized GitHub account (`gh auth login`) or a manually
-downloaded archive.
+</details>
+
+<details>
+<summary><strong>Run the training demo</strong></summary>
+
+Run `python src/train.py --task ppi` or `python src/train.py --task pri` for one epoch on [ten pairs](data/examples/README.md). The PRI demo also needs the PPI checkpoint for initialization.
+
+Demo metrics apply only to these small splits. The release omits the original training data and preprocessing.
+
+</details>
+
+<details>
+<summary><strong>Install a downloaded archive</strong></summary>
+
+```bash
+python src/download.py ppi --archive /path/to/ColBERT-PPI-ppi-weights.zip
+```
+
+Use `pri` or `benchmarks` for the corresponding archive. Extraction stops if a target file already exists.
+
+</details>
+
+## 🤖 For agent use
+
+<details>
+<summary><strong>Environment, checks and evaluation rules</strong></summary>
+
+- Use the repository root and the `colbert-ppi` environment. Install `requirements.txt` and the additional PRI requirements when needed.
+- Download the required assets with `python src/download.py` followed by `ppi`, `pri` or `benchmarks`. Keep checkpoints and reference banks paired. Set backbone paths in [config/](config/).
+- Verify scoring with `python src/check_example.py`. For inference, check CUDA, select a free GPU and run `python src/predict.py`. Report CUDA failures. Avoid silent CPU fallback and training as an installation check.
+- For tests, run `python -m pip install pytest` and `pytest -q -c src/pytest.ini`.
+- Distinguish saved predictions from fresh inference. Keep test masks and scoring fixed, exclude unjudged pairs and tune on validation data only.
+- Run long jobs detached. Save outputs under `data/results/` and report the command, environment, GPU, model, output paths and checks completed.
 
 </details>
 
 ---
 
-[Data formats](data/README.md) · [MIT license](LICENSE) ·
-[Citation](data/paper/CITATION.cff) · [Issues](https://github.com/UR-Free/ColBERT-PPI/issues)
-
-## 🤖 For agent use
-
-- Work from the repository root in the `colbert-ppi` Conda environment.
-  Install `requirements.txt`; PRI also needs `config/requirements-pri.txt`.
-- Check CUDA availability and select a free GPU. Model workflows default to
-  GPU; report CUDA problems rather than silently switching to CPU.
-- Fetch a specific asset with `python src/download.py ppi`, `python
-  src/download.py pri`, or `python src/download.py benchmarks`; keep
-  checkpoints and reference banks matched to `data/weights/manifest.json`.
-  Configure backbone paths in `config/`.
-- Run `python src/check_example.py` for a lightweight scoring check (expect `PASS`),
-  then `python src/predict.py` to verify actual GPU inference. Do not start training
-  as an installation check. Development checks: `pip install pytest` and `pytest -q -c src/pytest.ini`.
-- Distinguish `src/reproduce.py` (saved predictions) from `src/evaluate.py` (model inference).
-  Keep test masks and scoring fixed; do not tune on test data or treat unjudged pairs as negatives.
-- Run lengthy jobs detached. Report the command, environment, GPU, model,
-  output paths and checks actually completed. Generated files belong in `data/results/`.
+[Data formats](data/README.md) · [Model files](data/weights/README.md) ·
+[MIT license](LICENSE) · [Issues](https://github.com/UR-Free/ColBERT-PPI/issues)

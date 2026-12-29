@@ -9,14 +9,6 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT license"></a>
 </p>
 
-<p align="center">
-  <a href="#-quick-start">Quick start</a> ·
-  <a href="https://github.com/UR-Free/ColBERT-PPI/releases/tag/v0.2.1-preprint">Model weights</a> ·
-  <a href="data/README.md#custom-ppi-inputs">Custom inputs</a> ·
-  <a href="#-evaluate">Evaluation</a> ·
-  <a href="data/paper/CITATION.cff">Citation</a>
-</p>
-
 ![Myoglobin represented by one protein vector or 153 residue vectors in ColBERT-PPI.](docs/multi-vector.png)
 
 ColBERT-PPI keeps **one vector per residue**. It ranks candidate partners by comparing individual residues and combining their local matches into a score. You can reuse the same protein vectors across many comparisons.
@@ -105,7 +97,17 @@ Use `pri` or `benchmarks` for the corresponding archive. Extraction stops if a t
 
 </details>
 
----
+## Citation
 
-[Data formats](data/README.md) · [Model files](data/weights/README.md) ·
-[MIT license](LICENSE) · [Issues](https://github.com/UR-Free/ColBERT-PPI/issues)
+Yang H, Lei R, Zhuang Y, Zhang J. [Multi-vector retrieval enables residue-resolved prediction of protein partners by ColBERT-PPI](https://doi.org/10.64898/2026.09.19.752878). *bioRxiv* (2026).
+
+```bibtex
+@article{yang2026colbertppi,
+  author  = {Yang, He and Lei, Ruxin and Zhuang, Youwen and Zhang, Jian},
+  title   = {Multi-vector retrieval enables residue-resolved prediction
+             of protein partners by {ColBERT-PPI}},
+  journal = {bioRxiv},
+  year    = {2026},
+  doi     = {10.64898/2026.09.19.752878}
+}
+```

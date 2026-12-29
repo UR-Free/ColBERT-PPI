@@ -62,9 +62,15 @@ def score_protein_pair(
     Banks have shape [reference residues, features] and are required when
     alpha is nonzero. tau is the log-mean-exp temperature.
 
-    Returns a scalar retrieval score, a raw local cosine matrix, and the
-    aligned calibrated matrix. Localisation uses ``raw_local_matrix``;
-    protein retrieval pools each role assignment before averaging.
+    The result dictionary contains three entries. Both matrices use
+    residues of A as rows and residues of B as columns.
+
+    - ``score`` averages the two separately pooled retrieval scores. With
+      alpha=1, subtracting a background in [-1, 1] from a cosine in
+      [-1, 1] gives bounds of [-2, 2]. Log-mean-exp preserves these bounds.
+    - ``raw_local_matrix`` is the residue-pair complementarity matrix.
+      Its row and column maxima give residue scores for A and B.
+    - ``calibrated_matrix`` averages the aligned matrices after calibration.
     """
     aq, ac, bq, bc = map(
         normalise_vectors, [a_query, a_candidate, b_query, b_candidate]

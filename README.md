@@ -1,7 +1,7 @@
 <h1 align="center">ColBERT-PPI</h1>
 
 <p align="center">
-  <strong>Multi-vector retrieval for protein–protein and protein–RNA interactions</strong>
+  <strong>Multi-vector retrieval for protein–partner interactions</strong>
 </p>
 
 <p align="center">
@@ -9,9 +9,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT license"></a>
 </p>
 
-![Myoglobin represented by one protein vector or 153 residue vectors in ColBERT-PPI.](docs/multi-vector.png)
+![A single vector for each partner gives one score. Five example vectors per partner form a schematic 5 × 5 heatmap of residue-pair scores.](docs/multi-vector.png)
 
-ColBERT-PPI keeps **one vector per residue**. It ranks candidate partners by comparing individual residues and combining their local matches into a score. You can reuse the same protein vectors across many comparisons.
+ColBERT-PPI keeps **one vector per residue**. Each heatmap cell compares a residue in the protein with one in its partner. The model combines these local matches into a single score to rank candidate partners.
 
 ## 🚀 Quick start
 

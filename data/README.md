@@ -2,11 +2,11 @@
 
 | Directory | Contents |
 |---|---|
-| `examples/ppi/`, `examples/pri/` | Small training, validation, test and prediction examples |
-| `examples/scoring/` | Frozen vectors and expected scoring matrices |
-| `weights/` | Downloaded model components, backbones and asset manifest |
+| [`examples/ppi/`](examples/ppi/), [`examples/pri/`](examples/pri/) | Small training, validation, test and prediction examples |
+| [`examples/scoring/`](examples/scoring/) | Frozen vectors and expected scoring matrices |
+| [`weights/`](weights/) | Downloaded model components, backbones and asset manifest |
 | `benchmarks/` | Downloaded benchmark inputs, frozen predictions and figure evidence |
-| `paper/` | Fig. 1 and citation metadata |
+| [`paper/`](paper/) | Fig. 1 and citation metadata |
 | `results/` | Generated predictions, evaluation reports and training outputs |
 | `user/` | Your prepared inputs |
 

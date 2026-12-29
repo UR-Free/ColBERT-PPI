@@ -1,13 +1,14 @@
 """Merge GitHub's rolling page views by UTC date and draw the README chart."""
 
 import argparse
+import base64
 import calendar
 import csv
 import json
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from itertools import accumulate
-from math import ceil
+from math import copysign, floor, log10
 from pathlib import Path
 
 
@@ -40,83 +41,115 @@ def write_csv(path, columns, rows):
         writer.writerows(rows)
 
 
+def monotone(points):
+    """Interpolate a run of daily samples with Steffen's monotone cubic."""
+    if len(points) == 2:
+        (x, y), (x1, y1) = points
+        return f"M{x:.2f},{y:.2f} L{x1:.2f},{y1:.2f}"
+    slopes = [(y1 - y0) / (x1 - x0)
+              for (x0, y0), (x1, y1) in zip(points, points[1:])]
+    # These are equally spaced daily samples. A plateau has zero slope.
+    tangents = [0.0]
+    for a, b in zip(slopes, slopes[1:]):
+        tangent = copysign(min(2 * abs(a), 2 * abs(b), abs(a + b) / 2), a)
+        tangents.append(tangent if a * b > 0 else 0.0)
+    tangents.append(0.0)
+    tangents[0] = (3 * slopes[0] - tangents[1]) / 2
+    tangents[-1] = (3 * slopes[-1] - tangents[-2]) / 2
+    path = [f"M{points[0][0]:.2f},{points[0][1]:.2f}"]
+    for i, ((x, y), (end_x, end_y)) in enumerate(zip(points, points[1:])):
+        dx = (end_x - x) / 3
+        path.append(f"C{x+dx:.2f},{y+dx*tangents[i]:.2f} "
+                    f"{end_x-dx:.2f},{end_y-dx*tangents[i+1]:.2f} {end_x:.2f},{end_y:.2f}")
+    return " ".join(path)
+
+
 def chart(months):
+    """Star History's light Date chart settings applied to monthly page views."""
     month = max(months)
     rows = months[month]
     first, last = rows[0][0], rows[-1][0]
     totals = list(accumulate(count for _, count in rows))
-    step = max(1, ceil(totals[-1] / 4))
     period = f"{calendar.month_name[month.month]} {month.year}"
-    navy, slate, teal = "#071857", "#3d587c", "#008e87"
+    font = (Path(__file__).parent / "fonts/xkcd.woff").read_bytes()
+    encoded_font = base64.b64encode(font).decode("ascii")
+    width, height = 800, 800 * 2 / 3
+    left, right, top, bottom = 70, width - 30, 60, height - 50
+    color = "#dd4528"
     svg = [
-        '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="258" viewBox="0 0 1000 258" role="img" aria-labelledby="title desc">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height:.3f}" viewBox="0 0 {width} {height:.3f}" role="img" aria-labelledby="title desc">',
         f'<title id="title">{period} · {totals[-1]:,} repository views</title>',
         f'<desc id="desc">Cumulative page views for {first} to {last} UTC. Only recorded days are included.</desc>',
-        '<rect width="1000" height="258" rx="12" fill="white"/>',
+        '<metadata>Chart settings inspired by Star History (MIT). xkcd Script © ipython/xkcd-font contributors, https://github.com/ipython/xkcd-font · CC BY-NC 3.0 https://creativecommons.org/licenses/by-nc/3.0/</metadata>',
+        '<defs>',
+        f'<style>@font-face{{font-family:xkcd;src:url(data:application/font-woff;charset=utf-8;base64,{encoded_font}) format("woff")}}text{{font-family:xkcd,cursive;font-size:16px}}</style>',
+        '<filter id="xkcdify" filterUnits="userSpaceOnUse" x="-5" y="-5" width="100%" height="100%">',
+        '<feTurbulence type="fractalNoise" baseFrequency="0.05" result="noise"/>',
+        '<feDisplacementMap in="SourceGraphic" in2="noise" scale="5" xChannelSelector="R" yChannelSelector="G"/>',
+        '</filter></defs>',
+        '<rect width="100%" height="100%" fill="white"/>',
     ]
 
-    # SVGs embedded in GitHub cannot load web fonts. Use the same Balsamiq
-    # Sans outlines as the README diagrams (1000 units/em, see fonts/OFL.txt).
-    lettering = json.loads((Path(__file__).parent / "fonts/lettering.json").read_text())
+    def text(x, y, value, size=16, anchor="middle", style=""):
+        svg.append(f'<text x="{x:.2f}" y="{y:.2f}" text-anchor="{anchor}" style="font-size:{size}px;{style}">{value}</text>')
 
-    def label(x, y, value, size=17, color=slate, anchor="middle", bold=False):
-        font = lettering["bold" if bold else "regular"]
-        scale = size / 1000
-        width = sum(font[c][0] for c in value) * scale
-        x -= {"start": 0, "middle": width / 2, "end": width}[anchor]
-        svg.append(f'<g transform="translate({x:.2f} {y:.2f}) scale({scale} {-scale})" fill="{color}"><title>{value}</title>')
-        offset = 0
-        for char in value:
-            advance, path = font[char]
-            if path:
-                svg.append(f'<path transform="translate({offset})" d="{path}"/>')
-            offset += advance
-        svg.append("</g>")
+    def ink(path, stroke="black", weight=3):
+        svg.append(f'<path d="{path}" fill="none" stroke="{stroke}" stroke-width="{weight}" filter="url(#xkcdify)"/>')
 
-    def stroke(path, color, width, dash=""):
-        pattern = f' stroke-dasharray="{dash}"' if dash else ""
-        svg.append(f'<path d="{path}" fill="none" stroke="{color}" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"{pattern}/>')
+    # A hand-drawn eye distinguishes page views from GitHub stars.
+    ink("M315 23 Q326 7 338 23 Q326 39 315 23 Z", "#009955", 2.2)
+    svg.append('<circle cx="326.5" cy="23" r="4" fill="#009955"/>')
+    text(400, 30, "View History", 20, style="font-weight:bold")
+    text(400, height - 10, "Date (UTC)", 17)
+    text(767, height - 10, period, 16, "end", "fill:#666")
+    svg.append(f'<text text-anchor="middle" transform="translate(25 {height/2:.2f}) rotate(-90)" style="font-size:17px">Cumulative views</text>')
 
-    left, right, bottom = 74, 912, 209
-    label(left, 32, "Cumulative views", 25, navy, "start", True)
-    stroke(f"M{left} 42 Q169 39 277 42", "#00b899", 3)
-    label(956, 32, period, 20, slate, "end")
-    for tick in range(5):
-        y = bottom - 36 * tick
-        if tick:
-            stroke(f"M{left} {y} Q485 {y + (-1)**tick} {right} {y}", "#ccd9e7", 1.4, "6 8")
-        label(left - 15, y + 5, f"{tick * step:,}", 16, slate, "end")
-    stroke(f"M{left} 61 Q72 136 {left} {bottom} Q508 210 {right+10} {bottom}", "#8b9eb6", 2)
-
+    # Reserve room for the legend if an early plateau reaches the top left.
     span = (last - first).days
+    maximum = max(1, totals[-1])
+    if span and any((d - first).days / span < 0.3 and n >= 0.90 * maximum
+                    for (d, _), n in zip(rows, totals)):
+        maximum *= 1.13
 
     def xpos(day):
         if not span:
             return (left + right) / 2
         return left + (right - left) * (day - first).days / span
 
-    # Keep measured positions exact and give only the stroke a slight curve.
-    previous = None
-    dots = []
-    for i, ((day, _), total) in enumerate(zip(rows, totals)):
-        x, y = xpos(day), bottom - 36 * total / step
-        if previous and day - previous == timedelta(days=1):
-            mid_x, mid_y = (px + x) / 2, (py + y) / 2
-            stroke(f"M{px:.2f} {py:.2f} Q{mid_x:.2f} {mid_y + (-1)**i * 1.4:.2f} {x:.2f} {y:.2f}", teal, 4)
-        dots.append((x, y))
-        previous, px, py = day, x, y
-    for x, y in dots[:-1]:
-        svg.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="4.5" fill="white" stroke="{teal}" stroke-width="2.6"/>')
-    x, y = dots[-1]
-    svg.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="6.5" fill="{teal}"/>')
-    label(x + 16, y + 7, f"{totals[-1]:,}", 21 if totals[-1] < 10000 else 16, teal, "start", True)
-    ticks = min(6, span + 1)
+    ink(f"M{left} {top} V{bottom:.2f} H{right}")
+    step = max(1, tick_step(maximum / 5))
+    for tick in range(step, int(maximum) + 1, step):
+        y = bottom - (bottom - top) * tick / maximum
+        text(left - 7, y + 5, f"{tick:,}" if tick < 1000 else f"{tick/1000:g}K", 16, "end")
+    ticks = min(5, span + 1)
     for i in range(ticks):
         day = first + timedelta(days=round(i * span / max(1, ticks - 1)))
-        x = xpos(day)
-        stroke(f"M{x:.2f} 214 v4", "#8b9eb6", 2)
-        label(x, 241, f"{day.day} {calendar.month_abbr[day.month]}")
+        text(xpos(day), bottom + 18, f"{calendar.month_abbr[day.month]} {day.day}")
+
+    # Break the curve at missing dates instead of filling them with zeros.
+    runs = [[]]
+    previous = first
+    for (day, _), total in zip(rows, totals):
+        if day - previous > timedelta(days=1):
+            runs.append([])
+        runs[-1].append((xpos(day), bottom - (bottom - top) * total / maximum))
+        previous = day
+    for run in runs:
+        if len(run) == 1:
+            x, y = run[0]
+            svg.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="3" fill="{color}"/>')
+        else:
+            ink(monotone(run), color)
+    svg.append('<g filter="url(#xkcdify)"><rect x="78" y="65" width="193" height="32" rx="5" fill="white" fill-opacity=".85" stroke="black" stroke-width="2"/>'
+               f'<rect x="85" y="77" width="8" height="8" rx="2" fill="{color}"/></g>')
+    text(99, 85, "UR-Free/ColBERT-PPI", 15, "start")
     return "\n".join(svg + ["</svg>", ""])
+
+
+def tick_step(value):
+    """Round a linear tick interval to the nearest 1, 2, 5 or 10."""
+    power = 10 ** floor(log10(value))
+    return int(power * min((1, 2, 5, 10), key=lambda v: abs(log10(power * v / value))))
 
 
 def update(source, archive, today):

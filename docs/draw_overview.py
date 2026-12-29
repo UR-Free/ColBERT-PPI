@@ -1,214 +1,218 @@
-"""Draw the README overview with PyMOL, Pillow and CairoSVG.
+"""Draw the README comparison using PyMOL, Pillow, CairoSVG and fontTools.
 
-    curl -fsSLo 3k1i.pdb https://files.rcsb.org/download/3K1I.pdb
-    python docs/draw_overview.py 3k1i.pdb docs/multi-vector.png
+    curl -fsSLo 1enh.pdb https://files.rcsb.org/download/1ENH.pdb
+    for style in BoldItalic Regular; do
+        font=BalsamiqSans-$style.ttf
+        curl -fsSLO "https://raw.githubusercontent.com/google/fonts/main/ofl/balsamiqsans/$font"
+    done
+    python docs/draw_overview.py 1enh.pdb docs/multi-vector.png
 
-The ribbon shows PDB 3K1I chains D and A in their deposited coordinate frame.
-Both vector diagrams are conceptual. Arrow geometry and tile colors illustrate
-the comparison, not model outputs or observed contacts for this structure.
+The ribbon and marker positions come from 1ENH chain A. Arrow directions and
+heatmap colors are schematic. They do not encode measurements for 1ENH.
+Lettering uses Balsamiq Sans (SIL Open Font License, Google Fonts).
 """
 
 import argparse
 import base64
 from io import BytesIO
+from math import atan2, degrees, hypot, radians, tan
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from cairosvg import svg2png
-from PIL import Image, ImageColor
+from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.ttLib import TTFont
+from PIL import Image
 from pymol2 import PyMOL
 
 
-# Orthographic view of the complex. Both chains share the same camera.
+NAVY = "#051656"
+# Each example has a PDB residue number, a shared marker/arrow color and a tip.
+VECTORS = (
+    (12, "#f24450", (49, -173)),
+    (35, "#ffa20a", (148, -154)),
+    (48, "#00b89b", (194, -96)),
+    (30, "#096bea", (211, -31)),
+    (54, "#8b36db", (183, 52)),
+)
 VIEW = (
-    -0.761538, -0.620908, -0.185832, -0.644195, 0.693634, 0.322312,
-    -0.071227, 0.365165, -0.928214, 0, 0, -234.26741,
-    -13.415144, 19.379341, 25.830992, 184.698212, 283.836609, 20,
+    0.601371, 0.525850, 0.601527, -0.619931, 0.782051, -0.063891,
+    -0.504022, -0.334483, 0.796293, 0, 0, -100.878029,
+    -2.463482, 36.899185, 40.844894, 79.533005, 122.223053, 20,
 )
 
-# Illustrative comparisons. Row i and column j meet at one score tile.
-GLOBAL = [[7]]
-LOCAL = [
-    [2, 3, 5, 7, 3],
-    [2, 9, 5, 2, 4],
-    [7, 6, 3, 2, 6],
-    [2, 2, 4, 5, 9],
-    [3, 4, 8, 6, 4],
-]
-HEAT = ("#729bd1", "#98b9dd", "#bbd1e9", "#d5e1ee", "#e9ebef",
-        "#f6e3df", "#ffc1a5", "#fa8966", "#eb5443", "#ca2948")
 
-# The two upright planes and the heatmap share the same projected axes.
-SLOPE = 0.61
-WIDTH = 120
-TOP = 148
-
-
-def render_pair(cmd, pdb, output):
-    cmd.load(str(pdb), "pair", state=1)
-    cmd.remove("not (polymer.protein and chain A+D and alt ''+A)")
-    if set(cmd.get_chains()) != {"A", "D"}:
-        raise ValueError("Expected chains A and D of PDB 3K1I")
+def render_ribbon(cmd, pdb, output):
+    cmd.load(str(pdb), "fold", state=1)
+    cmd.remove("not (polymer.protein and chain A and alt ''+A)")
+    if cmd.count_atoms("name CA") != 54:
+        raise ValueError("Expected PDB 1ENH, chain A")
+    cmd.bg_color("white")
     cmd.hide("everything")
     cmd.show("cartoon")
     cmd.cartoon("oval", "ss H")
-    cmd.set_color("ribbon_edge", [0.125, 0.224, 0.337])
-    cmd.set_color("protein_teal", [0.271, 0.733, 0.737])
-    cmd.set_color("partner_orange", [0.961, 0.627, 0.361])
-    cmd.color("protein_teal", "chain D")
-    cmd.color("partner_orange", "chain A")
+    cmd.set_color("ribbon_blue", [0.65, 0.802, 0.96])
+    cmd.set_color("ink", [0.16, 0.303, 0.49])
+    cmd.color("ribbon_blue")
     for name, value in {
         "orthoscopic": 1, "ray_opaque_background": 0, "max_threads": 4,
-        "cartoon_round_helices": 1, "cartoon_loop_radius": 0.50,
-        "cartoon_oval_width": 0.39, "cartoon_oval_length": 1.52,
-        "cartoon_sampling": 20, "cartoon_oval_quality": 24,
-        "cartoon_flat_sheets": 1, "two_sided_lighting": 1,
-        "cartoon_smooth_loops": 1, "antialias": 1, "ray_shadows": 1,
-        "ray_trace_color": "ribbon_edge", "ray_trace_mode": 1,
-        "ray_trace_gain": 0.05, "ray_trace_slope_factor": 0.5,
-        "ambient": 0.48, "direct": 0.43, "reflect": 0.44,
-        "light_count": 3, "specular": 0.11, "shininess": 20,
-        "ambient_occlusion_mode": 1, "ambient_occlusion_scale": 9,
-        "fog_start": 0.37, "ray_trace_fog": 0.28,
+        "cartoon_round_helices": 1, "cartoon_loop_radius": 0.45,
+        "cartoon_oval_width": 0.27, "cartoon_oval_length": 1.36,
+        "cartoon_sampling": 23, "cartoon_oval_quality": 24,
+        "cartoon_loop_quality": 20, "cartoon_smooth_loops": 1,
+        "ray_trace_color": "ink", "ray_trace_mode": 1, "antialias": 1,
+        "ray_trace_gain": 0.1, "ray_trace_slope_factor": 0.55,
+        "ambient": 0.46, "direct": 0.45, "reflect": 0.41,
+        "light_count": 3, "specular": 0.16, "shininess": 17,
+        "ambient_occlusion_mode": 1, "ambient_occlusion_scale": 16,
+        "fog_start": 0.42, "ray_trace_fog": 0.2, "ray_shadows": 1,
     }.items():
         cmd.set(name, value)
-    cmd.bg_color("white")
-    size = 940
+    size = 900
     cmd.viewport(size, size)
     cmd.set_view(VIEW)
     cmd.png(str(output), size, size, ray=1, quiet=1)
     with Image.open(output) as image:
         left, top, right, bottom = image.getbbox()
         if min(left, top, size - right, size - bottom) < 2:
-            raise ValueError("Complex clipped by the camera")
+            raise ValueError("Ribbon clipped by the camera")
         buffer = BytesIO()
         image.crop((left, top, right, bottom)).save(buffer, format="PNG")
-        return base64.b64encode(buffer.getvalue()).decode("ascii")
+        png = base64.b64encode(buffer.getvalue()).decode("ascii")
+
+    # Project the five alpha carbons in the same orthographic view as the ribbon.
+    width = 245
+    scale = width / (right - left)
+    height = (bottom - top) * scale
+    x0, y0 = 146 - width / 2, 237 - height / 2
+    pixels = size / (-2 * VIEW[11] * tan(radians(VIEW[17] / 2)))
+    marks = []
+    for resi, color, _ in VECTORS:
+        xyz = cmd.get_atom_coords(f"name CA and resi {resi}")
+        delta = [xyz[i] - VIEW[12 + i] for i in range(3)]
+        x, y = [sum(delta[i] * VIEW[3 * i + j] for i in range(3)) for j in (0, 1)]
+        cx = x0 + (size / 2 + pixels * x - left) * scale
+        cy = y0 + (size / 2 - pixels * y - top) * scale
+        marks.append(f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="12.7" fill="{color}"/>')
+    ribbon = (f'<image id="fold" x="{x0}" y="{y0}" width="{width}" height="{height}" '
+              f'xlink:href="data:image/png;base64,{png}"/>')
+    return ribbon, '<g stroke="#142742" stroke-width="2">' + "".join(marks) + "</g>"
 
 
-def tint(color, amount):
-    target = 255 if amount > 0 else 0
-    rgb = ImageColor.getrgb(color)
-    return "#" + "".join(f"{round(v + (target - v) * abs(amount)):02x}" for v in rgb)
+def label(font, x, y, message, size, color=NAVY):
+    """Outline labels so PNG and SVG keep the same handwriting on any device."""
+    glyphs = font.getGlyphSet()
+    cmap = font.getBestCmap()
+    scale = size / font["head"].unitsPerEm
+    width = 0
+    paths = []
+    for char in message:
+        glyph = glyphs[cmap[ord(char)]]
+        if not char.isspace():
+            pen = SVGPathPen(glyphs)
+            glyph.draw(pen)
+            paths.append(f'<path transform="translate({width} 0)" d="{pen.getCommands()}"/>')
+        width += glyph.width
+    transform = f"translate({x - width * scale / 2:.2f} {y}) scale({scale} {-scale})"
+    return f'<g transform="{transform}" fill="{color}"><title>{message}</title>{"".join(paths)}</g>'
 
 
-def gradient(name, stops):
-    body = "".join(
-        f'<stop offset="{offset}" stop-color="{color}" stop-opacity="{opacity}"/>'
-        for offset, color, opacity in stops
-    )
-    return f'<linearGradient id="{name}" x2="0" y2="1">{body}</linearGradient>'
+def arrow(color, tip):
+    dx, dy = tip
+    angle = degrees(atan2(dy, dx))
+    length = hypot(dx, dy)
+    return f"""<path transform="rotate({angle:.2f})" fill="{color}" stroke="{color}"
+        stroke-width="1.5" stroke-linejoin="round"
+        d="M0 -5.4 L{length-30} -5.5 L{length-33} -15 L{length} 0
+           L{length-33} 15 L{length-30} 5.5 L0 5.4Z"/>"""
 
 
-def vector_plane(side, count):
-    """Place a vector at the midpoint of each heatmap row or column."""
-    if side < 0:
-        color, edge = "#078c90", "#63c4c5"
-        lengths, angles = (82, 67, 90, 76, 86), (-2, 3, -2, -1, 3)
-    else:
-        color, edge = "#ee742c", "#f6b27e"
-        lengths, angles = (73, 91, 81, 65, 88), (3, -1, 2, -2, 3)
-    if count == 1:
-        lengths, angles = (86,), (-5 * side,)
-    step = WIDTH / count
-    half, tip, stem = (14, 26, 5) if count == 1 else (8.3, 18.5, 3.2)
-    transform = f"matrix({side} {SLOPE} {-side * .21} 1 {side * 6} -8)"
-    parts = [
-        f'<g transform="{transform}">',
-        f'<rect y="-110" width="{WIDTH}" height="110" rx="5" stroke="{edge}" '
-        f'stroke-opacity=".67" stroke-width="1.12" fill="url(#plane{side})"/>',
-    ]
-    for i in range(1, count):
-        parts.append(f'<path d="M{i * step} -106V-4" stroke="{tint(edge, .39)}" stroke-width=".88"/>')
-    for i, (length, angle) in enumerate(zip(lengths, angles)):
-        neck = tip - length - 2.3
-        parts.append(f"""
-          <g transform="translate({(i + .5) * step} -12) rotate({angle})">
-            <path d="M0 {-length} l{half} {tip} L{stem} {neck} V0 H{-stem}
-                     V{neck} l{stem - half} 2.3 Z" fill="url(#shaft{side})"/>
-            <circle r="{stem + 1.45}" fill="{tint(color, .28)}"/>
-          </g>""")
-    return "".join(parts) + "</g>"
-
-
-def comparison(cx, values):
-    n = len(values)
-    pitch = WIDTH / n
-    gap = 0 if n == 1 else .95
-    r = pitch - gap
-    h = r * SLOPE
-    parts = [f'<g transform="translate({cx} {TOP})">', vector_plane(-1, n), vector_plane(1, n)]
-    for i in range(10):
-        w = WIDTH + i * .63
-        parts.append(f'<path d="M0 {7 + i * .6} l{w} {w * SLOPE} l{-w} {w * SLOPE} '
-                     f'l{-w} {-w * SLOPE}Z" fill="#1b2b4c" opacity=".012"/>')
-    # Paint tiles from back to front, with a shallow bevel on each visible edge.
-    for i, row in enumerate(values):
+def scores(multi):
+    """Compare one global score with a small example of an m-by-n score map."""
+    palette = ("#e8eef7", "#bed6ee", "#85b5e4", "#ffdbc6", "#ff9f76", "#ed5d51", "#c13248")
+    levels = (
+        (1, 0, 3, 5, 2),
+        (3, 6, 4, 0, 1),
+        (4, 3, 1, 2, 0),
+        (2, 0, 1, 4, 6),
+        (1, 3, 5, 3, 1),
+    ) if multi else ((5,),)
+    width = 126 if multi else 60
+    pitch = width / len(levels)
+    side = pitch - 2.6
+    cells = []
+    for i, row in enumerate(levels):
         for j, level in enumerate(row):
-            x = (j - i) * pitch
-            y = ((j + i) * pitch + gap) * SLOPE
-            color = HEAT[level]
-            parts.append(f"""
-              <g transform="translate({x} {y})">
-                <path d="M{-r} {h} l{r} {h} v8.5 l{-r} {-h}Z" fill="{tint(color, -.13)}"/>
-                <path d="M{r} {h} l{-r} {h} v8.5 l{r} {-h}Z" fill="{tint(color, -.23)}"/>
-                <path d="M0 0 L{r} {h} L0 {2*h} L{-r} {h}Z" fill="url(#heat{level})"
-                      stroke="white" stroke-linejoin="round"/>
-              </g>""")
-    return "".join(parts) + "</g>"
+            x = (j + 0.5) * pitch - width / 2
+            y = (i + 0.5) * pitch - width / 2
+            cells.append(f'<rect x="{x-side/2:.1f}" y="{y-side/2:.1f}" width="{side}" '
+                         f'height="{side}" rx="2.6" fill="{palette[level]}"/>')
+    r = 68 if multi else 38
+    return f"""<g transform="translate(695 233)">
+        {''.join(cells)}
+        <path d="M{-r+7} {-r} h-7 v{2*r} h7 M{r-7} {-r} h7 v{2*r} h-7"
+              fill="none" stroke="#61728c" stroke-width="2.5" stroke-linejoin="round"/>
+      </g>"""
 
 
-def diagram(pair):
-    gradients = []
-    for side, color in [(-1, "#078c90"), (1, "#ee742c")]:
-        gradients.append(gradient(f"plane{side}", [
-            (0, tint(color, .19), .12), (.7, color, .05), (1, color, .15)]))
-        gradients.append(gradient(f"shaft{side}", [
-            (0, tint(color, -.22), 1), (.46, color, 1), (1, tint(color, .32), 1)]))
-    for i, color in enumerate(HEAT):
-        gradients.append(gradient(f"heat{i}", [(0, tint(color, .12), 1), (1, color, 1)]))
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-     width="1200" height="450" viewBox="0 0 1200 450" role="img" aria-labelledby="title desc">
-  <title id="title">Single-vector and multi-vector partner matching</title>
-  <desc id="desc">A protein and its partner shown with one vector each or with five
-    illustrative vectors each. Each heatmap cell compares two vectors.</desc>
-  <defs>{''.join(gradients)}</defs>
-  <rect width="1200" height="450" rx="26" fill="#fbfcfe"/>
-  {comparison(194, GLOBAL)}
-  <image x="422" y="47" width="356" height="260" xlink:href="data:image/png;base64,{pair}"/>
-  {comparison(1006, LOCAL)}
-  <g font-family="Arial, Helvetica, sans-serif" text-anchor="middle">
-    <g fill="#122942" font-size="36" font-weight="bold">
-      <text x="194" y="371">Single-vector</text>
-      <text x="600" y="371">Interacting pair</text>
-      <text x="1006" y="371">Multi-vector</text>
-    </g>
-    <g fill="#495d78" font-size="26">
-      <text x="194" y="414">One global score</text>
-      <text x="1006" y="414">Residue-pair scores</text>
-      <circle cx="482" cy="405" r="8" fill="#007e82"/>
-      <text x="501" y="414" fill="#007e82" font-weight="bold" text-anchor="start">Protein</text>
-      <circle cx="613" cy="405" r="8" fill="#ef8338"/>
-      <text x="633" y="414" fill="#ca5815" font-weight="bold" text-anchor="start">Partner</text>
-    </g>
-  </g>
-</svg>"""
+def panel(multi, marks, bold, regular):
+    if multi:
+        title, caption, shape = "ColBERT-PPI", "One vector per residue", "m × n"
+        underline = '<path d="M211 86 Q349 83 594 85" stroke="#00b899" stroke-width="6"/>'
+        arrows = "".join(arrow(color, tip) for _, color, tip in VECTORS)
+    else:
+        title, caption, shape = "Single-vector", "One vector per protein", "1 × 1"
+        underline = marks = ""
+        arrows = arrow(NAVY, (171, -164))
+    return f"""<g transform="translate({800 if multi else 0} 0)">
+      {label(bold, 400, 68, title, 65)}
+      {underline}
+      <use xlink:href="#fold"/>
+      {marks}
+      <path d="M286 221 l15 16 -15 16 M589 221 l15 16 -15 16" stroke="#8d98a5"
+            stroke-width="6.5" stroke-linejoin="round" fill="none"/>
+      <g transform="translate(352 292)">
+        <path d="M-32 0 Q87 -1 215 .5 M0 60 Q1 -70 0 -178" fill="none"
+              stroke="#83919e" stroke-width="3"/>
+        {arrows}
+        <circle r="8" fill="#0c1729"/>
+      </g>
+      {scores(multi)}
+      {label(regular, 695, 341, shape, 33, "#374f71")}
+      {label(regular, 400, 420, caption, 49)}
+    </g>"""
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("pdb", type=Path, help="Local copy of PDB 3K1I")
+    parser.add_argument("pdb", type=Path, help="Local copy of PDB 1ENH")
     parser.add_argument("output", type=Path, help="Destination PNG or SVG file")
+    parser.add_argument("--font-dir", type=Path, default=Path("."), help="Balsamiq Sans TTF directory")
     args = parser.parse_args()
     if args.output.suffix not in {".png", ".svg"}:
         parser.error("Choose a .png or .svg output")
+    bold = TTFont(args.font_dir / "BalsamiqSans-BoldItalic.ttf")
+    regular = TTFont(args.font_dir / "BalsamiqSans-Regular.ttf")
     with TemporaryDirectory() as tmp, PyMOL() as session:
-        pair = render_pair(session.cmd, args.pdb, Path(tmp) / "ribbon.png")
-    svg = diagram(pair)
+        ribbon, marks = render_ribbon(session.cmd, args.pdb, Path(tmp) / "ribbon.png")
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+        width="1600" height="464" viewBox="0 0 1600 464" role="img" aria-labelledby="title desc">
+      <title id="title">Single-vector retrieval and ColBERT-PPI</title>
+      <desc id="desc">One vector per protein gives one comparison. ColBERT-PPI compares
+        residue vectors in an m by n matrix. Five example vectors are shown.</desc>
+      <defs>{ribbon}</defs>
+      <rect width="1600" height="464" fill="white"/>
+      <g stroke-linecap="round">
+        <path d="M800 24 Q798 155 800 442" stroke="#b5c1cc" stroke-width="3"
+              stroke-dasharray="8 12" fill="none"/>
+        {panel(False, marks, bold, regular)}
+        {panel(True, marks, bold, regular)}
+      </g>
+    </svg>"""
     if args.output.suffix == ".svg":
         args.output.write_text(svg, encoding="utf-8")
     else:
-        svg2png(bytestring=svg.encode("utf-8"), write_to=str(args.output), scale=2)
+        svg2png(bytestring=svg.encode("utf-8"), write_to=str(args.output), scale=1.5)
 
 
 if __name__ == "__main__":

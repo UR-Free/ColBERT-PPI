@@ -9,9 +9,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT license"></a>
 </p>
 
-![A single vector for each partner gives one score. Five example vectors per partner form a schematic 5 × 5 heatmap of residue-pair scores.](docs/multi-vector.png)
+![A single vector per protein gives one comparison. ColBERT-PPI compares one vector per residue. Five example arrows match the five colored residues and the rows of a schematic heatmap.](docs/multi-vector.png)
 
-ColBERT-PPI keeps **one vector per residue**. Each heatmap cell compares a residue in the protein with one in its partner. The model combines these local matches into a single score to rank candidate partners.
+ColBERT-PPI keeps **one vector per residue**. For two proteins with *m* and *n* residues, it computes an *m* × *n* matrix of local matches and combines them into a single score to rank candidate partners.
 
 ## 🚀 Quick start
 

@@ -25,8 +25,10 @@ from fontTools.ttLib import TTFont
 from PIL import Image
 from pymol2 import PyMOL
 
+from figure_style import HEADING, HEADING_FONT, LABEL, NAVY, NOTE, PNG_WIDTH, SLATE, TEXT_FONT
 
-NAVY = "#051656"
+
+SVG_WIDTH = 1600
 # Each example has a PDB residue number, a shared marker/arrow color and a tip.
 VECTORS = (
     (12, "#f24450", (49, -173)),
@@ -103,7 +105,8 @@ def label(font, x, y, message, size, color=NAVY):
     """Outline labels so PNG and SVG keep the same handwriting on any device."""
     glyphs = font.getGlyphSet()
     cmap = font.getBestCmap()
-    scale = size / font["head"].unitsPerEm
+    # Convert the shared PNG font size to this illustration's SVG coordinates.
+    scale = (size * SVG_WIDTH / PNG_WIDTH) / font["head"].unitsPerEm
     width = 0
     paths = []
     for char in message:
@@ -158,14 +161,14 @@ def scores(multi):
 def panel(multi, marks, bold, regular):
     if multi:
         title, caption, shape = "ColBERT-PPI", "One vector per residue", "m × n"
-        underline = '<path d="M211 86 Q349 83 594 85" stroke="#00b899" stroke-width="6"/>'
+        underline = '<path d="M292 73 Q380 71 510 73" stroke="#00b899" stroke-width="4"/>'
         arrows = "".join(arrow(color, tip) for _, color, tip in VECTORS)
     else:
         title, caption, shape = "Single-vector", "One vector per protein", "1 × 1"
         underline = marks = ""
         arrows = arrow(NAVY, (171, -164))
     return f"""<g transform="translate({800 if multi else 0} 0)">
-      {label(bold, 400, 68, title, 65)}
+      {label(bold, 400, 56, title, HEADING)}
       {underline}
       <use xlink:href="#fold"/>
       {marks}
@@ -178,8 +181,8 @@ def panel(multi, marks, bold, regular):
         <circle r="8" fill="#0c1729"/>
       </g>
       {scores(multi)}
-      {label(regular, 695, 341, shape, 33, "#374f71")}
-      {label(regular, 400, 420, caption, 49)}
+      {label(regular, 695, 335, shape, NOTE, SLATE)}
+      {label(regular, 400, 410, caption, LABEL)}
     </g>"""
 
 
@@ -191,17 +194,17 @@ def main():
     args = parser.parse_args()
     if args.output.suffix not in {".png", ".svg"}:
         parser.error("Choose a .png or .svg output")
-    bold = TTFont(args.font_dir / "BalsamiqSans-BoldItalic.ttf")
-    regular = TTFont(args.font_dir / "BalsamiqSans-Regular.ttf")
+    bold = TTFont(args.font_dir / HEADING_FONT)
+    regular = TTFont(args.font_dir / TEXT_FONT)
     with TemporaryDirectory() as tmp, PyMOL() as session:
         ribbon, marks = render_ribbon(session.cmd, args.pdb, Path(tmp) / "ribbon.png")
     svg = f"""<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-        width="1600" height="464" viewBox="0 0 1600 464" role="img" aria-labelledby="title desc">
+        width="{SVG_WIDTH}" height="464" viewBox="0 0 {SVG_WIDTH} 464" role="img" aria-labelledby="title desc">
       <title id="title">Single-vector retrieval and ColBERT-PPI</title>
       <desc id="desc">One vector per protein gives one comparison. ColBERT-PPI compares
         residue vectors in an m by n matrix. Five example vectors are shown.</desc>
       <defs>{ribbon}</defs>
-      <rect width="1600" height="464" fill="white"/>
+      <rect width="{SVG_WIDTH}" height="464" fill="white"/>
       <g stroke-linecap="round">
         <path d="M800 24 Q798 155 800 442" stroke="#b5c1cc" stroke-width="3"
               stroke-dasharray="8 12" fill="none"/>
@@ -212,7 +215,7 @@ def main():
     if args.output.suffix == ".svg":
         args.output.write_text(svg, encoding="utf-8")
     else:
-        svg2png(bytestring=svg.encode("utf-8"), write_to=str(args.output), scale=1.5)
+        svg2png(bytestring=svg.encode("utf-8"), write_to=str(args.output), output_width=PNG_WIDTH)
 
 
 if __name__ == "__main__":

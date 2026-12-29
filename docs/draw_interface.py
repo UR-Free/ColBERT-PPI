@@ -24,6 +24,8 @@ import numpy as np
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 from pymol2 import PyMOL
 
+from figure_style import HEADING, HEADING_FONT, LABEL, NAVY, NOTE, PNG_WIDTH, SLATE, TEXT_FONT
+
 
 PHF7_VIEW = (
     -0.634562, -0.189581, -0.749259, -0.511016, -0.624379, 0.590773,
@@ -40,7 +42,7 @@ SURFACE_VIEW = (
     -0.998054, -0.047061, -0.040916, 0, 0, -168.752594,
     36.215469, 14.788870, 56.402363, 133.045837, 204.459351, 20,
 )
-NAVY, SLATE, LINE = "#071857", "#3d587c", "#91a4bb"
+LINE = "#91a4bb"
 TEAL, BLUE = "#058e88", "#336cc5"
 PERCENTILE = (
     (0, "#4d7fae"), (0.32, "#96bfdf"), (0.60, "#d8e5f1"),
@@ -149,8 +151,13 @@ def render(cmd, pdb, shades, tmp):
 
 def compose(views, matrix, shades, contacts, score, rank, font_dir):
     # The layout uses 1720 x 636 logical units. Render at twice that resolution.
-    image = Image.new("RGB", (3440, 1272), "white")
+    image = Image.new("RGB", (PNG_WIDTH, 1272), "white")
     draw = ImageDraw.Draw(image)
+    fonts = {
+        HEADING: ImageFont.truetype(str(font_dir / HEADING_FONT), HEADING),
+        LABEL: ImageFont.truetype(str(font_dir / TEXT_FONT), LABEL),
+        NOTE: ImageFont.truetype(str(font_dir / TEXT_FONT), NOTE),
+    }
 
     def points(*coords):
         return [(round(2 * x), round(2 * y)) for x, y in coords]
@@ -162,9 +169,8 @@ def compose(views, matrix, shades, contacts, score, rank, font_dir):
         draw.rectangle((round(2 * x), round(2 * y), round(2 * (x + width)) - 1,
                         round(2 * (y + height)) - 1), fill=color)
 
-    def label(x, y, text, size=23, color=SLATE, anchor="mm", heading=False, vertical=False):
-        style = "BoldItalic" if heading else "Regular"
-        font = ImageFont.truetype(str(font_dir / f"BalsamiqSans-{style}.ttf"), size * 2)
+    def label(x, y, text, size=NOTE, color=SLATE, anchor="mm", vertical=False):
+        font = fonts[size]
         if vertical:
             tile = Image.new("RGBA", (400, 96))
             ImageDraw.Draw(tile).text((200, 48), text, fill=color, font=font, anchor="mm")
@@ -203,7 +209,7 @@ def compose(views, matrix, shades, contacts, score, rank, font_dir):
         (144, "Inputs"), (462, "Inference"),
         (965, "Residue-pair complementarity matrix"), (1502, "Residue scores"),
     ]:
-        label(x, 44, title, 36, NAVY, heading=True)
+        label(x, 44, title, HEADING, NAVY)
 
     phf7, ube2d2, surface = views
     for view, y, name, color, hues in [
@@ -211,7 +217,7 @@ def compose(views, matrix, shades, contacts, score, rank, font_dir):
         (ube2d2, 469, "UBE2D2", BLUE, ("#3b509f", "#416cdd", "#2895ec", "#7fb4f6", "#7966d7")),
     ]:
         picture(view, 144, y, 248, 174)
-        label(144, y + 110, name, 30, color)
+        label(144, y + 110, name, LABEL, color)
         arrow(285, y, 347, y)
         vectors(394, y + 38, hues)
         # Merge the two sets of vectors into one comparison.
@@ -219,37 +225,37 @@ def compose(views, matrix, shades, contacts, score, rank, font_dir):
         curve = ((1 - u)**3 * [563, y] + 3 * (1 - u)**2 * u * [634, y]
                  + 3 * (1 - u) * u**2 * [580, 286] + u**3 * [636, 286])
         line(*curve, width=3.5)
-    label(462, 321, "ColBERT-PPI", 30, NAVY)
+    label(462, 321, "ColBERT-PPI", LABEL, NAVY)
     arrow(635, 286, 687, 286)
 
     # Preserve individual cells and place each tick at its residue's center.
     x, y, w, h = 770, 165, 440, 242
-    label(990, 107, "PHF7", 29, TEAL)
-    label(717, 286, "UBE2D2", 28, BLUE, vertical=True)
+    label(990, 107, "PHF7", LABEL, TEAL)
+    label(713, 286, "UBE2D2", LABEL, BLUE, vertical=True)
     heatmap = Image.fromarray(colors(matrix, COSINE))
     image.paste(heatmap.resize((2 * w, 2 * h), Image.Resampling.NEAREST), (2 * x, 2 * y))
     for j in (1, 100, 200, 307):
         label(x + (j - 0.5) * w / matrix.shape[1], y - 21, str(j))
     for i in (1, 75, 147):
         label(x - 9, y + (i - 0.5) * h / matrix.shape[0], str(i), anchor="rm")
-    label(765, 440, "Cosine similarity", 22, anchor="lm")
-    label(1007, 440, "−0.25", 22, anchor="rm")
-    gradient(1019, 432, 149, COSINE)
-    label(1178, 440, "0.75", 22, anchor="lm")
+    label(761, 440, "Cosine similarity", anchor="lm")
+    label(1018, 440, "−0.25", anchor="rm")
+    gradient(1030, 432, 132, COSINE)
+    label(1174, 440, "0.75", anchor="lm")
 
     # Pair-level readout below the matrix, residue-level readout to its right.
     arrow(990, 470, 990, 550)
     label(967, 507, "Calibrate & pool", anchor="rm")
     label(1013, 507, "each direction", anchor="lm")
-    label(765, 586, "PPI score", 29, anchor="lm")
-    label(905, 586, f"{score:.4f}", 30, NAVY, "lm")
+    label(761, 586, "PPI score", LABEL, anchor="lm")
+    label(905, 586, f"{score:.4f}", LABEL, NAVY, "lm")
     line((1030, 569), (1030, 602), color="#bccdde", width=2)
-    label(1060, 586, "Rank", 29, anchor="lm")
-    label(1145, 586, rank, 30, NAVY, "lm")
+    label(1060, 586, "Rank", LABEL, anchor="lm")
+    label(1145, 586, rank, LABEL, NAVY, "lm")
 
     arrow(1230, 286, 1320, 286)
-    label(1275, 260, "Row max", 22)
-    label(1502, 107, "UBE2D2", 29, BLUE)
+    label(1275, 260, "Row max")
+    label(1502, 107, "UBE2D2", LABEL, BLUE)
     picture(surface, 1502, 223, 265, 177)
     label(1336, 341, "Percentile", anchor="lm")
     label(1478, 341, "0", anchor="rm")
@@ -278,7 +284,7 @@ def compose(views, matrix, shades, contacts, score, rank, font_dir):
     for pos in (1, 50, 100, 147):
         label(left + (pos - 0.5) * step, bottom + 46, str(pos))
     box(1365, 584, 16, 16, TEAL)
-    label(1392, 593, "Reference interface", 25, anchor="lm")
+    label(1392, 593, "Reference interface", anchor="lm")
     return image
 
 

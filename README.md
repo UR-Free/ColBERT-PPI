@@ -4,15 +4,13 @@
   <strong>Multi-vector retrieval for protein–partner interactions</strong>
 </p>
 
-![A single vector per protein gives one comparison. ColBERT-PPI represents each residue with its own vector. Five colored residues and their matching arrows illustrate how local comparisons form an m × n similarity matrix.](docs/multi-vector.png)
+![A single vector per protein gives one comparison. ColBERT-PPI represents each residue with its own vector. Five colored residues and their matching arrows illustrate how local comparisons form an m × n residue-pair complementarity matrix.](docs/multi-vector.png)
 
 ## Output
 
-**PPI scores** rank candidate partners for a query protein, highest first.<br>**Interface scores** capture each residue’s strongest match on the partner chain.
+**Residue-pair complementarity matrix** — Mean cosine similarity per residue pair across both directions.<br>**Residue scores** — Row and column maxima highlight potential interface sites on each chain.<br>**PPI scores** — ColBERT-PPI averages the calibrated scores from both directions to rank candidate partners.
 
 ![Schematic vectors for PHF7 and UBE2D2 lead to a 147 × 307 residue-pair complementarity matrix. Row maxima give UBE2D2 residue scores, shown alongside the reference interface. ColBERT-PPI calibrates and pools each direction separately, then averages the results for a PPI score of 0.0457.](docs/interface.png)
-
-In PINDER, UBE2D2 ranked **4th of 150** candidates for PHF7. [PDB 8JWJ](https://www.rcsb.org/structure/8JWJ) · [Residue scores (CSV)](docs/8jwj-chain-b.csv)
 
 ## Installation
 
@@ -87,9 +85,9 @@ python src/predict.py --input data/user/pairs.json \
 </details>
 
 <details>
-<summary><strong>Get per-residue interface scores</strong></summary>
+<summary><strong>Get residue scores for both chains</strong></summary>
 
-Use the `raw_local_matrix` returned by [`score_protein_pair`](src/colbert_ppi/scoring.py). Its row maxima give the first chain’s interface scores and its column maxima give the second’s.
+[`score_protein_pair`](src/colbert_ppi/scoring.py) returns the residue-pair complementarity matrix as `raw_local_matrix`. Take the maximum of each row for the first chain and of each column for the second. Each residue score is its strongest match on the partner chain.
 
 </details>
 

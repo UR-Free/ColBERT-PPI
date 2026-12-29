@@ -1,9 +1,11 @@
 {
   "device": "cuda:0",
+  "input": "data/examples/ppi/predict.json",
+
   "saprot_dir": "data/weights/backbones/SaProt_650M_PDB",
   "checkpoint": "data/weights/ppi/ppi_full/weights.pt",
-  "input": "data/examples/ppi/predict.json",
   "reference_bank": "data/weights/ppi/ppi_full/reference_bank.npz",
+
   "training": {
     "data_dir": "data/examples/ppi",
     "epochs": 1,

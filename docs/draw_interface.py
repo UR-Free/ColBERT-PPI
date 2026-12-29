@@ -1,5 +1,8 @@
 """Draw the 8JWJ example with PyMOL, NumPy, Pillow and Balsamiq Sans.
 
+Run from the repository root. To reuse existing files, pass --source-dir
+for the benchmark CSVs and --font-dir for the fonts used by draw_overview.py.
+
     python src/download.py benchmarks
     curl -fsSLo 8JWJ.pdb https://files.rcsb.org/download/8JWJ.pdb
     for style in BoldItalic Regular; do
@@ -79,7 +82,7 @@ def read_example(source):
     shades = colors([float(r["score_percentile"]) for r in rows], PERCENTILE)
     contacts = [r["native_interface"] == "True" for r in rows]
 
-    # Rank only the candidates evaluated for PHF7, using unrounded scores.
+    # Rank and observed range refer to the same PHF7 candidates.
     with (source / "Fig2_PPI_Retrieval_fixed_1to100_scores.csv").open() as table:
         candidates = {
             r["candidate_uniprot"]: float(r["score"]) for r in csv.DictReader(table)
@@ -87,7 +90,8 @@ def read_example(source):
         }
     score = candidates["P62837"]
     rank = 1 + sum(other > score for other in candidates.values())
-    return matrix, shades, contacts, score, f"{rank}/{len(candidates)}"
+    score_range = min(candidates.values()), max(candidates.values())
+    return matrix, shades, contacts, score, f"{rank}/{len(candidates)}", score_range
 
 
 def render(cmd, pdb, shades, tmp):
@@ -149,7 +153,7 @@ def render(cmd, pdb, shades, tmp):
     return phf7, ube2d2, snapshot(SURFACE_VIEW, "predicted")
 
 
-def compose(views, matrix, shades, contacts, score, rank, font_dir):
+def compose(views, matrix, shades, contacts, score, rank, score_range, font_dir):
     # The layout uses 1720 x 636 logical units. Render at twice that resolution.
     image = Image.new("RGB", (PNG_WIDTH, 1272), "white")
     draw = ImageDraw.Draw(image)
@@ -263,14 +267,17 @@ def compose(views, matrix, shades, contacts, score, rank, font_dir):
     label(1174, 440, "0.75", anchor="lm")
 
     # Pair-level readout below the matrix, residue-level readout to its right.
-    arrow(990, 470, 990, 550)
-    label(967, 507, "Calibrate & pool", anchor="rm")
-    label(1013, 507, "each direction", anchor="lm")
-    label(761, 586, "PPI score", LABEL, anchor="lm")
-    label(905, 586, f"{score:.4f}", LABEL, NAVY, "lm")
-    line((1030, 569), (1030, 602), color="#bccdde", width=2)
-    label(1060, 586, "Rank", LABEL, anchor="lm")
-    label(1145, 586, rank, LABEL, NAVY, "lm")
+    arrow(990, 466, 990, 517)
+    label(967, 488, "Calibrate & pool", anchor="rm")
+    label(1013, 488, "each direction", anchor="lm")
+    label(761, 550, "PPI score", LABEL, anchor="lm")
+    label(905, 550, f"{score:.4f}", LABEL, NAVY, "lm")
+    line((1030, 533), (1030, 566), color="#bccdde", width=2)
+    label(1060, 550, "Rank", LABEL, anchor="lm")
+    label(1145, 550, rank, LABEL, NAVY, "lm")
+    low, high = score_range
+    interval = f"{low:.4f} to {high:.4f}".replace("-", "−")
+    label(990, 598, f"PHF7 candidate range   {interval}")
 
     arrow(1230, 286, 1320, 286)
     label(1275, 260, "Row max")
@@ -314,7 +321,7 @@ if __name__ == "__main__":
     parser.add_argument("--source-dir", type=Path, default=Path("data/benchmarks/source_data"))
     parser.add_argument("--font-dir", type=Path, default=Path("."))
     args = parser.parse_args()
-    matrix, shades, contacts, score, rank = read_example(args.source_dir)
+    matrix, shades, contacts, score, rank, score_range = read_example(args.source_dir)
     with TemporaryDirectory() as tmp, PyMOL() as session:
         views = render(session.cmd, args.pdb, shades, Path(tmp))
-    compose(views, matrix, shades, contacts, score, rank, args.font_dir).save(args.output)
+    compose(views, matrix, shades, contacts, score, rank, score_range, args.font_dir).save(args.output)

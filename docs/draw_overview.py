@@ -1,5 +1,8 @@
 """Draw the README comparison using PyMOL, Pillow, CairoSVG and fontTools.
 
+Run from the repository root. Both README figures use the same font files.
+If you already have them, skip the download loop and pass --font-dir.
+
     curl -fsSLo 1enh.pdb https://files.rcsb.org/download/1ENH.pdb
     for style in BoldItalic Regular; do
         font=BalsamiqSans-$style.ttf

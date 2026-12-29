@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 224" width="1000" height="224" role="img" aria-labelledby="title desc">
+<title id="title">December 2026 · 8 repository views</title>
+<desc id="desc">Cumulative page views for 2026-12-15 to 2026-12-28 UTC. Only recorded days are included.</desc>
+<rect width="1000" height="224" rx="16" fill="#f7fafc"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="30.0" y="51.0" font-size="21" fill="#102656" text-anchor="start" font-weight="600">December 2026</text>
+<text x="28.0" y="119.0" font-size="48" fill="#048a82" text-anchor="start" font-weight="700">8</text>
+<text x="30.0" y="151.0" font-size="19" fill="#102656" text-anchor="start" font-weight="400">Page views</text>
+<text x="30.0" y="192.0" font-size="16" fill="#486382" text-anchor="start" font-weight="400">15–28 Dec · UTC</text>
+<path d="M236 26 L236 198" fill="none" stroke="#d5e2ee" stroke-width="1.25"/>
+<text x="320.0" y="32.0" font-size="18" fill="#102656" text-anchor="start" font-weight="600">Cumulative views</text>
+<path d="M320 174 L958 174" fill="none" stroke="#d5e2ee" stroke-width="1.25"/>
+<text x="307.0" y="179.0" font-size="16" fill="#486382" text-anchor="end" font-weight="400">0</text>
+<path d="M320 144 L958 144" fill="none" stroke="#d5e2ee" stroke-width="1.25"/>
+<text x="307.0" y="149.0" font-size="16" fill="#486382" text-anchor="end" font-weight="400">2</text>
+<path d="M320 114 L958 114" fill="none" stroke="#d5e2ee" stroke-width="1.25"/>
+<text x="307.0" y="119.0" font-size="16" fill="#486382" text-anchor="end" font-weight="400">4</text>
+<path d="M320 84 L958 84" fill="none" stroke="#d5e2ee" stroke-width="1.25"/>
+<text x="307.0" y="89.0" font-size="16" fill="#486382" text-anchor="end" font-weight="400">6</text>
+<path d="M320 54 L958 54" fill="none" stroke="#d5e2ee" stroke-width="1.25"/>
+<text x="307.0" y="59.0" font-size="16" fill="#486382" text-anchor="end" font-weight="400">8</text>
+<circle cx="320.0" cy="159.0" r="3" fill="#048a82"/>
+<path d="M320.0 159.0 L369.1 99.0" stroke="#048a82" stroke-width="3.5" stroke-linecap="round"/>
+<circle cx="369.1" cy="99.0" r="3" fill="#048a82"/>
+<path d="M369.1 99.0 L418.2 99.0" stroke="#048a82" stroke-width="3.5" stroke-linecap="round"/>
+<circle cx="418.2" cy="99.0" r="3" fill="#048a82"/>
+<path d="M418.2 99.0 L467.2 99.0" stroke="#048a82" stroke-width="3.5" stroke-linecap="round"/>
+<circle cx="467.2" cy="99.0" r="3" fill="#048a82"/>
+<path d="M467.2 99.0 L516.3 99.0" stroke="#048a82" stroke-width="3.5" stroke-linecap="round"/>
+<circle cx="516.3" cy="99.0" r="3" fill="#048a82"/>
+<path d="M516.3 99.0 L565.4 99.0" stroke="#048a82" stroke-width="3.5" stroke-linecap="round"/>
+<circle cx="565.4" cy="99.0" r="3" fill="#048a82"/>
+<path d="M565.4 99.0 L614.5 69.0" stroke="#048a82" stroke-width="3.5" stroke-linecap="round"/>
+<circle cx="614.5" cy="69.0" r="3" fill="#048a82"/>
+<path d="M614.5 69.0 L663.5 69.0" stroke="#048a82" stroke-width="3.5" stroke-linecap="round"/>
+<circle cx="663.5" cy="69.0" r="3" fill="#048a82"/>
+<path d="M663.5 69.0 L712.6 69.0" stroke="#048a82" stroke-width="3.5" stroke-linecap="round"/>
+<circle cx="712.6" cy="69.0" r="3" fill="#048a82"/>
+<path d="M712.6 69.0 L761.7 69.0" stroke="#048a82" stroke-width="3.5" stroke-linecap="round"/>
+<circle cx="761.7" cy="69.0" r="3" fill="#048a82"/>
+<path d="M761.7 69.0 L810.8 54.0" stroke="#048a82" stroke-width="3.5" stroke-linecap="round"/>
+<circle cx="810.8" cy="54.0" r="3" fill="#048a82"/>
+<path d="M810.8 54.0 L859.8 54.0" stroke="#048a82" stroke-width="3.5" stroke-linecap="round"/>
+<circle cx="859.8" cy="54.0" r="3" fill="#048a82"/>
+<path d="M859.8 54.0 L908.9 54.0" stroke="#048a82" stroke-width="3.5" stroke-linecap="round"/>
+<circle cx="908.9" cy="54.0" r="3" fill="#048a82"/>
+<path d="M908.9 54.0 L958.0 54.0" stroke="#048a82" stroke-width="3.5" stroke-linecap="round"/>
+<circle cx="958.0" cy="54.0" r="5" fill="#048a82"/>
+<text x="320.0" y="203.0" font-size="16" fill="#486382" text-anchor="middle" font-weight="400">15 Dec</text>
+<text x="467.2" y="203.0" font-size="16" fill="#486382" text-anchor="middle" font-weight="400">18 Dec</text>
+<text x="614.5" y="203.0" font-size="16" fill="#486382" text-anchor="middle" font-weight="400">21 Dec</text>
+<text x="810.8" y="203.0" font-size="16" fill="#486382" text-anchor="middle" font-weight="400">25 Dec</text>
+<text x="958.0" y="203.0" font-size="16" fill="#486382" text-anchor="middle" font-weight="400">28 Dec</text>
+</g>
+</svg>

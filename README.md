@@ -10,9 +10,9 @@
 
 **PPI scores** rank candidate partners for a query protein, highest first.<br>**Interface scores** capture each residue’s strongest match on the partner chain.
 
-![PHF7 bound to UBE2D2 in PDB 8JWJ. Two matching views of UBE2D2 show predicted score percentiles and the reference interface. The strips below align both tracks across all 147 residues.](docs/interface.png)
+![Schematic vectors for PHF7 and UBE2D2 lead to a 147 × 307 residue-pair complementarity matrix. Row maxima give UBE2D2 residue scores, shown alongside the reference interface. ColBERT-PPI calibrates and pools each direction separately, then averages the results for a PPI score of 0.0457.](docs/interface.png)
 
-[PHF7–UBE2D2 (PDB 8JWJ)](https://www.rcsb.org/structure/8JWJ) scored **0.0457** in the PPI benchmark. [Residue scores and labels (CSV)](docs/8jwj-chain-b.csv).
+In PINDER, UBE2D2 ranked **4th of 150** candidates for PHF7. [PDB 8JWJ](https://www.rcsb.org/structure/8JWJ) · [Residue scores (CSV)](docs/8jwj-chain-b.csv)
 
 ## Installation
 

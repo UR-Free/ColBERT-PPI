@@ -1,65 +1,94 @@
-"""Render the README interface example with PyMOL, Pillow and Liberation Sans.
+"""Draw the 8JWJ example with PyMOL, NumPy, Pillow and Balsamiq Sans.
 
+    python src/download.py benchmarks
     curl -fsSLo 8JWJ.pdb https://files.rcsb.org/download/8JWJ.pdb
+    for style in BoldItalic Regular; do
+        font=BalsamiqSans-$style.ttf
+        curl -fsSLO "https://raw.githubusercontent.com/google/fonts/main/ofl/balsamiqsans/$font"
+    done
     python docs/draw_interface.py 8JWJ.pdb docs/interface.png
 
-8jwj-chain-b.csv contains the 8jwj rows (pair_index 105) from the released
-benchmark file source_data/Fig3_panel_c_P62837_residue_tracks.csv. Positions
-1–147 map directly to P62837 in 8JWJ chain B. The reference labels are those
-of the benchmark. Both surfaces use the same coordinates, camera and scale.
+The arrows illustrate residue vectors. The residue-pair complementarity matrix
+shows the mean of the two aligned cosine matrices. Its row maxima give the UBE2D2
+profile. The PPI readout calibrates and pools each direction separately
+before averaging, so we read that score from the released retrieval table.
 """
 
 import argparse
 import csv
+from math import hypot
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import numpy as np
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 from pymol2 import PyMOL
 
 
-COMPLEX_VIEW = (
-    -0.498802, 0.809633, -0.309340, 0.857486, 0.409038, -0.312099,
-    -0.126154, -0.420931, -0.898278, 0, 0, -257.376282,
-    47.207008, 4.379383, 46.837017, 202.917419, 311.835144, 20,
+PHF7_VIEW = (
+    -0.634562, -0.189581, -0.749259, -0.511016, -0.624379, 0.590773,
+    -0.579822, 0.757766, 0.299328, 0, 0, -262.755127,
+    53.586746, -1.422813, 41.202984, 207.158142, 318.352112, 20,
+)
+UBE2D2_VIEW = (
+    0.007135, -0.877091, 0.480272, 0.644098, -0.363352, -0.673137,
+    0.764910, 0.314145, 0.562340, 0, 0, -161.395416,
+    35.943932, 14.775470, 56.240631, 127.245377, 195.545456, 20,
 )
 SURFACE_VIEW = (
     -0.045054, 0.090518, 0.994875, -0.043116, 0.994782, -0.092462,
     -0.998054, -0.047061, -0.040916, 0, 0, -168.752594,
     36.215469, 14.788870, 56.402363, 133.045837, 204.459351, 20,
 )
-PHF7, UBE2D2 = "#239a98", "#83a8db"
-CONTACT, NEUTRAL = "#058883", "#d6e2ed"
-STOPS = (
+NAVY, SLATE, LINE = "#071857", "#3d587c", "#91a4bb"
+TEAL, BLUE = "#058e88", "#336cc5"
+PERCENTILE = (
     (0, "#4d7fae"), (0.32, "#96bfdf"), (0.60, "#d8e5f1"),
     (0.72, "#f6f2e9"), (0.81, "#ffc783"), (0.92, "#f66540"), (1, "#b81833"),
 )
+COSINE = (
+    (-0.25, "#244b90"), (0, "#5694db"), (0.2, "#b3d6f1"), (0.32, "#edf4fa"),
+    (0.38, "#ffeedc"), (0.53, "#ff9976"), (0.65, "#e34247"), (0.75, "#a31838"),
+)
 
 
-def score_color(rank):
-    """Use one percentile scale for the surface, legend and sequence track."""
-    for (lo, start), (hi, end) in zip(STOPS, STOPS[1:]):
-        if lo <= rank <= hi:
-            t = (rank - lo) / (hi - lo)
-            colors = zip(ImageColor.getrgb(start), ImageColor.getrgb(end))
-            return "#%02x%02x%02x" % tuple(round(a + t * (b - a)) for a, b in colors)
-    raise ValueError(f"Invalid fractional rank: {rank}")
+def colors(values, scale):
+    stops, shades = zip(*scale)
+    rgb = np.array([ImageColor.getrgb(shade) for shade in shades])
+    channels = [np.interp(values, stops, channel) for channel in rgb.T]
+    return np.stack(channels, axis=-1).round().astype(np.uint8)
 
 
-def read_track():
-    with Path(__file__).with_name("8jwj-chain-b.csv").open() as source:
-        rows = list(csv.DictReader(source))
+def read_example(source):
+    matrix = np.full((147, 307), np.nan)
+    with (source / "Fig3_panel_c_P62837_residue_pair_scores.csv").open() as table:
+        for row in csv.DictReader(table):
+            if row["pdb_id"] == "8jwj":
+                i = int(row["shared_residue_index"]) - 1
+                j = int(row["partner_residue_index"]) - 1
+                matrix[i, j] = float(row["score"])
+    # The bundled track is the 8jwj subset of Fig3_panel_c_P62837_residue_tracks.csv.
+    with Path(__file__).with_name("8jwj-chain-b.csv").open() as track:
+        rows = list(csv.DictReader(track))
     if [int(r["residue_index"]) for r in rows] != list(range(1, 148)):
         raise ValueError("Expected one row per UBE2D2 residue in sequence order")
-    return [(score_color(float(r["score_percentile"])), r["native_interface"] == "True")
-            for r in rows]
+    if not np.array_equal(matrix.max(axis=1), [float(r["score"]) for r in rows]):
+        raise ValueError("Matrix row maxima disagree with the released UBE2D2 scores")
+    shades = colors([float(r["score_percentile"]) for r in rows], PERCENTILE)
+    contacts = [r["native_interface"] == "True" for r in rows]
+
+    # Rank only the candidates evaluated for PHF7, using unrounded scores.
+    with (source / "Fig2_PPI_Retrieval_fixed_1to100_scores.csv").open() as table:
+        candidates = {
+            r["candidate_uniprot"]: float(r["score"]) for r in csv.DictReader(table)
+            if r["method"] == "ColBERT-PPI" and r["query_uniprot"] == "Q9DAG9"
+        }
+    score = candidates["P62837"]
+    rank = 1 + sum(other > score for other in candidates.values())
+    return matrix, shades, contacts, score, f"{rank}/{len(candidates)}"
 
 
-def render(cmd, pdb, track, tmp):
-    def color(selection, name, hex_color):
-        cmd.set_color(name, [v / 255 for v in ImageColor.getrgb(hex_color)])
-        cmd.color(name, selection)
-
+def render(cmd, pdb, shades, tmp):
     def snapshot(view, name):
         path = tmp / (name + ".png")
         size = 1000
@@ -72,94 +101,184 @@ def render(cmd, pdb, track, tmp):
                 raise ValueError(f"Missing or clipped structure in {name}")
             return image.crop(box)
 
+    def ribbon(chain, view, name, fill, outline, radius):
+        cmd.hide("everything")
+        cmd.set_color(name, [v / 255 for v in ImageColor.getrgb(fill)])
+        cmd.set_color("ink", [v / 255 for v in ImageColor.getrgb(outline)])
+        cmd.set("ray_trace_color", "ink")
+        cmd.set("cartoon_loop_radius", radius)
+        cmd.color(name, "chain " + chain)
+        cmd.show("cartoon", "chain " + chain)
+        return snapshot(view, name)
+
     cmd.load(str(pdb), "complex", state=1)
     cmd.remove("not (polymer.protein and alt ''+A and "
                "((chain B and resi 1-147) or (chain A and resi 28-307)))")
     positions = [a.resi for a in cmd.get_model("chain B and name CA").atom]
     if positions != [str(i) for i in range(1, 148)] or cmd.count_atoms("chain A and name CA") != 265:
         raise ValueError("Expected chains A and B of PDB 8JWJ")
-    cmd.hide("everything")
     cmd.bg_color("white")
     for name, value in {
         "ray_opaque_background": 0, "max_threads": 4, "orthoscopic": 1,
         "antialias": 1, "cartoon_round_helices": 1, "cartoon_sampling": 16,
-        "cartoon_smooth_loops": 1, "cartoon_loop_radius": 0.59,
-        "cartoon_oval_width": 0.34, "cartoon_oval_length": 1.68,
-        "two_sided_lighting": 1, "specular": 0.12, "shininess": 15,
-        "ambient": 0.49, "direct": 0.45, "reflect": 0.34, "depth_cue": 0,
-        "ray_shadows": 1, "light_count": 3, "ambient_occlusion_mode": 1,
-        "ambient_occlusion_scale": 13, "surface_quality": 1,
+        "cartoon_smooth_loops": 1, "cartoon_oval_width": 0.34, "cartoon_oval_length": 1.62,
+        "two_sided_lighting": 1, "specular": 0.09, "shininess": 15,
+        "ambient": 0.54, "direct": 0.37, "reflect": 0.45, "depth_cue": 0,
+        "ray_shadows": 1, "light_count": 3, "ambient_occlusion_mode": 0,
+        "ray_trace_mode": 1, "ray_trace_gain": 0.02, "ray_trace_slope_factor": 0.5,
     }.items():
         cmd.set(name, value)
-    color("chain A", "phf7", PHF7)
-    color("chain B", "ube2d2", UBE2D2)
     cmd.cartoon("oval", "ss H")
-    cmd.show("cartoon")
-    cmd.show("surface", "chain B")
-    cmd.set("transparency", 0.68)
-    bound = snapshot(COMPLEX_VIEW, "bound")
+    phf7 = ribbon("A", PHF7_VIEW, "phf7", "#60d8c1", "#458995", 0.66)
+    ube2d2 = ribbon("B", UBE2D2_VIEW, "ube2d2", "#91bcff", "#476e9b", 0.45)
 
-    # Expose the partner-facing surface without changing the chain's coordinates.
+    # Show the partner-facing surface of UBE2D2 in the profile's colors.
     cmd.remove("chain A")
     cmd.hide("cartoon")
-    cmd.set("transparency", 0)
-    for i, (shade, _) in enumerate(track, 1):
-        color(f"chain B and resi {i}", f"rank_{i}", shade)
-    predicted = snapshot(SURFACE_VIEW, "predicted")
-    sites = "+".join(str(i) for i, (_, hit) in enumerate(track, 1) if hit)
-    color("chain B", "other", NEUTRAL)
-    color(f"chain B and resi {sites}", "interface_site", CONTACT)
-    reference = snapshot(SURFACE_VIEW, "reference")
-    if predicted.size != reference.size:
-        raise ValueError("Mismatched surface crops")
-    return bound, predicted, reference
+    for name, value in {
+        "ray_trace_mode": 0, "ambient_occlusion_mode": 1, "ambient_occlusion_scale": 13,
+        "ambient": 0.49, "direct": 0.45, "reflect": 0.34, "specular": 0.12, "surface_quality": 1,
+    }.items():
+        cmd.set(name, value)
+    for i, shade in enumerate(shades, 1):
+        cmd.set_color(f"rank_{i}", (shade / 255).tolist())
+        cmd.color(f"rank_{i}", f"chain B and resi {i}")
+    cmd.show("surface", "chain B")
+    return phf7, ube2d2, snapshot(SURFACE_VIEW, "predicted")
 
 
-def compose(views, track):
-    # Lay out a 1200 x 562 canvas at double resolution for the README.
-    image = Image.new("RGB", (2400, 1124), "white")
+def compose(views, matrix, shades, contacts, score, rank, font_dir):
+    # The layout uses 1720 x 636 logical units. Render at twice that resolution.
+    image = Image.new("RGB", (3440, 1272), "white")
     draw = ImageDraw.Draw(image)
-    navy, gray, light = "#10284e", "#415a78", "#e4eaf2"
 
-    def label(x, y, text, size=24, bold=False, anchor="mm", ink=gray):
-        style = "Bold" if bold else "Regular"
-        font = ImageFont.truetype(f"LiberationSans-{style}.ttf", size * 2)
-        draw.text((x * 2, y * 2), text, fill=ink, font=font, anchor=anchor)
+    def points(*coords):
+        return [(round(2 * x), round(2 * y)) for x, y in coords]
 
-    def rect(x, y, width, height, shade):
-        draw.rectangle((x * 2, y * 2, (x + width) * 2 - 1, (y + height) * 2 - 1), fill=shade)
+    def line(*coords, color=LINE, width=3):
+        draw.line(points(*coords), fill=color, width=round(2 * width), joint="curve")
 
-    def key(x, text, shade):
-        draw.ellipse((2 * x - 16, 710, 2 * x + 16, 742), fill=shade)
-        label(x + 18, 363, text, bold=True, anchor="lm")
+    def box(x, y, width, height, color):
+        draw.rectangle((round(2 * x), round(2 * y), round(2 * (x + width)) - 1,
+                        round(2 * (y + height)) - 1), fill=color)
 
-    for x, title, picture in zip((200, 600, 1000),
-                                 ("PDB 8JWJ", "Score percentile", "Reference interface"), views):
-        label(x, 30, title, 32, True, ink=navy)
-        picture.thumbnail((704, 516), Image.Resampling.LANCZOS)
-        image.paste(picture, (2 * x - picture.width // 2, 388 - picture.height // 2), picture)
-    for x in (400, 800):
-        rect(x, 70, 1, 241, light)
-    key(80, "PHF7", PHF7)
-    key(210, "UBE2D2", UBE2D2)
-    for j in range(200):
-        rect(500 + j, 354, 1, 18, score_color(j / 199))
-    label(478, 363, "0", anchor="rm")
-    label(722, 363, "100", anchor="lm")
-    key(869, f"{sum(hit for _, hit in track)} of {len(track)} residues", CONTACT)
+    def label(x, y, text, size=23, color=SLATE, anchor="mm", heading=False, vertical=False):
+        style = "BoldItalic" if heading else "Regular"
+        font = ImageFont.truetype(str(font_dir / f"BalsamiqSans-{style}.ttf"), size * 2)
+        if vertical:
+            tile = Image.new("RGBA", (400, 96))
+            ImageDraw.Draw(tile).text((200, 48), text, fill=color, font=font, anchor="mm")
+            tile = tile.transpose(Image.Transpose.ROTATE_90)
+            image.paste(tile, (2 * x - 48, 2 * y - 200), tile)
+        else:
+            draw.text((2 * x, 2 * y), text, fill=color, font=font, anchor=anchor)
 
-    rect(20, 406, 1160, 1, light)
-    left, step = 148, 7
-    for i, (shade, hit) in enumerate(track):
-        rect(left + i * step, 434, step, 24, shade)
-        rect(left + i * step, 465, step, 17, CONTACT if hit else light)
-    label(126, 445, "Score", 22, True, "rm")
-    label(126, 473, "Reference", 22, True, "rm")
-    for pos in (1, 25, 50, 75, 100, 125, 147):
-        x = left + (pos - 0.5) * step
-        rect(x, 483, 1, 7, gray)
-        label(x, 506, str(pos), 21)
-    label(left + len(track) * step / 2, 540, "UBE2D2 residue position", ink=navy)
+    def picture(view, x, y, width, height):
+        view.thumbnail((2 * width, 2 * height), Image.Resampling.LANCZOS)
+        image.paste(view, (2 * x - view.width // 2, 2 * y - view.height // 2), view)
+
+    def gradient(x, y, width, scale):
+        values = np.linspace(scale[0][0], scale[-1][0], width * 2)
+        strip = Image.fromarray(colors(values[None, :], scale))
+        image.paste(strip.resize((width * 2, 30)), (2 * x, 2 * y))
+
+    def arrow(x, y, end_x, end_y, color=LINE, width=4, head=18):
+        length = hypot(end_x - x, end_y - y)
+        dx, dy = (end_x - x) / length, (end_y - y) / length
+        neck, wing = length - head * 0.86, length - head
+        shape = [(0, width / 2), (neck, width / 2), (wing, head * 0.47), (length, 0),
+                 (wing, -head * 0.47), (neck, -width / 2), (0, -width / 2)]
+        draw.polygon(points(*[(x + u * dx - v * dy, y + u * dy + v * dx)
+                              for u, v in shape]), fill=color)
+
+    def vectors(x, y, hues):
+        line((x - 18, y), (x + 156, y), color="#bfccd9", width=2.5)
+        line((x, y - 127), (x, y + 47), color="#bfccd9", width=2.5)
+        tips = [(31, -122), (99, -112), (132, -68), (150, -23), (133, 36)]
+        for hue, (u, v) in zip(hues, tips):
+            arrow(x, y, x + u, y + v, hue, 7.5, 22)
+        draw.ellipse(points((x - 6, y - 6), (x + 6, y + 6)), fill=NAVY)
+
+    for x, title in [
+        (144, "Inputs"), (462, "Inference"),
+        (965, "Residue-pair complementarity matrix"), (1502, "Residue scores"),
+    ]:
+        label(x, 44, title, 36, NAVY, heading=True)
+
+    phf7, ube2d2, surface = views
+    for view, y, name, color, hues in [
+        (phf7, 192, "PHF7", TEAL, ("#08736f", "#069f96", "#15b894", "#77cebb", "#26869f")),
+        (ube2d2, 469, "UBE2D2", BLUE, ("#3b509f", "#416cdd", "#2895ec", "#7fb4f6", "#7966d7")),
+    ]:
+        picture(view, 144, y, 248, 174)
+        label(144, y + 110, name, 30, color)
+        arrow(285, y, 347, y)
+        vectors(394, y + 38, hues)
+        # Merge the two sets of vectors into one comparison.
+        u = np.linspace(0, 1, 51)[:, None]
+        curve = ((1 - u)**3 * [563, y] + 3 * (1 - u)**2 * u * [634, y]
+                 + 3 * (1 - u) * u**2 * [580, 286] + u**3 * [636, 286])
+        line(*curve, width=3.5)
+    label(462, 321, "ColBERT-PPI", 30, NAVY)
+    arrow(635, 286, 687, 286)
+
+    # Preserve individual cells and place each tick at its residue's center.
+    x, y, w, h = 770, 165, 440, 242
+    label(990, 107, "PHF7", 29, TEAL)
+    label(717, 286, "UBE2D2", 28, BLUE, vertical=True)
+    heatmap = Image.fromarray(colors(matrix, COSINE))
+    image.paste(heatmap.resize((2 * w, 2 * h), Image.Resampling.NEAREST), (2 * x, 2 * y))
+    for j in (1, 100, 200, 307):
+        label(x + (j - 0.5) * w / matrix.shape[1], y - 21, str(j))
+    for i in (1, 75, 147):
+        label(x - 9, y + (i - 0.5) * h / matrix.shape[0], str(i), anchor="rm")
+    label(765, 440, "Cosine similarity", 22, anchor="lm")
+    label(1007, 440, "−0.25", 22, anchor="rm")
+    gradient(1019, 432, 149, COSINE)
+    label(1178, 440, "0.75", 22, anchor="lm")
+
+    # Pair-level readout below the matrix, residue-level readout to its right.
+    arrow(990, 470, 990, 550)
+    label(967, 507, "Calibrate & pool", anchor="rm")
+    label(1013, 507, "each direction", anchor="lm")
+    label(765, 586, "PPI score", 29, anchor="lm")
+    label(905, 586, f"{score:.4f}", 30, NAVY, "lm")
+    line((1030, 569), (1030, 602), color="#bccdde", width=2)
+    label(1060, 586, "Rank", 29, anchor="lm")
+    label(1145, 586, rank, 30, NAVY, "lm")
+
+    arrow(1230, 286, 1320, 286)
+    label(1275, 260, "Row max", 22)
+    label(1502, 107, "UBE2D2", 29, BLUE)
+    picture(surface, 1502, 223, 265, 177)
+    label(1336, 341, "Percentile", anchor="lm")
+    label(1478, 341, "0", anchor="rm")
+    gradient(1489, 333, 150, PERCENTILE)
+    label(1648, 341, "100", anchor="lm")
+
+    # Heights encode raw maxima. Surface and bar colors encode within-chain rank.
+    profile = matrix.max(axis=1)
+    left, bottom, width = 1353, 505, 330
+    step = width / len(profile)
+
+    def height(value):
+        return (value - 0.3) / (0.8 - 0.3) * 120
+
+    for value in (0.4, 0.6, 0.8):
+        y = bottom - height(value)
+        line((left, y), (left + width, y), color="#e0e6ef", width=1.5)
+        label(left - 14, y, str(value), anchor="rm")
+    peaks = []
+    for i, (value, shade, contact) in enumerate(zip(profile, shades, contacts)):
+        x, y = left + i * step, bottom - height(value)
+        box(x, y, step, bottom - y, tuple(shade))
+        peaks.append((x + step / 2, y))
+        box(x, bottom + 8, step, 14, TEAL if contact else "#e2edf5")
+    line(*peaks, color="#37577f", width=1.5)
+    for pos in (1, 50, 100, 147):
+        label(left + (pos - 0.5) * step, bottom + 46, str(pos))
+    box(1365, 584, 16, 16, TEAL)
+    label(1392, 593, "Reference interface", 25, anchor="lm")
     return image
 
 
@@ -167,8 +286,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pdb", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--source-dir", type=Path, default=Path("data/benchmarks/source_data"))
+    parser.add_argument("--font-dir", type=Path, default=Path("."))
     args = parser.parse_args()
-    track = read_track()
+    matrix, shades, contacts, score, rank = read_example(args.source_dir)
     with TemporaryDirectory() as tmp, PyMOL() as session:
-        views = render(session.cmd, args.pdb, track, Path(tmp))
-    compose(views, track).save(args.output)
+        views = render(session.cmd, args.pdb, shades, Path(tmp))
+    compose(views, matrix, shades, contacts, score, rank, args.font_dir).save(args.output)

@@ -8,9 +8,11 @@
 
 ## Output
 
-**Residue-pair complementarity matrix** — Mean cosine similarity per residue pair across both directions.<br>**Residue scores** — Row and column maxima highlight potential interface sites on each chain.<br>**PPI scores** — ColBERT-PPI averages the calibrated scores from both directions to rank candidate partners.
+**Residue-pair complementarity matrix** — Mean cosine similarity per residue pair across both directions.\
+**Residue scores** — Row and column maxima highlight potential interface sites on each chain.\
+**PPI scores** — With default calibration, the theoretical range is [−2, 2]. Higher scores rank first.
 
-![PHF7 and UBE2D2 pass through the same ColBERT-PPI encoder. Their residue vectors, shown schematically, form a 147 × 307 residue-pair complementarity matrix. Row maxima give UBE2D2 residue scores, shown alongside the reference interface. ColBERT-PPI calibrates and pools each direction separately, then averages the results for a PPI score of 0.0457.](docs/interface.png)
+![The shared ColBERT-PPI encoder maps PHF7 and UBE2D2 to residue vectors. Row maxima of their 147 × 307 complementarity matrix give UBE2D2 residue scores. The PPI score is 0.0457, ranked 4th among 150 PHF7 candidates with scores from −0.4369 to 0.0760.](docs/interface.png)
 
 ## Installation
 

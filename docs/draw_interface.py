@@ -197,36 +197,55 @@ def compose(views, matrix, shades, contacts, score, rank, font_dir):
         draw.polygon(points(*[(x + u * dx - v * dy, y + u * dy + v * dx)
                               for u, v in shape]), fill=color)
 
+    def curve(start, control1, control2, end, samples=55):
+        t = np.linspace(0, 1, samples)[:, None]
+        path = ((1 - t)**3 * start + 3 * (1 - t)**2 * t * control1
+                + 3 * (1 - t) * t**2 * control2 + t**3 * end)
+        line(*path, width=3.5)
+
+    def curved_arrow(x1, y1, x2, y2):
+        mid = (x1 + x2) / 2
+        curve((x1, y1), (mid, y1), (mid, y2), (x2 - 9, y2))
+        arrow(x2 - 14, y2, x2, y2, width=3.5, head=14)
+
+    def encoder(x, y):
+        # One shared encoder symbol, with a separate vector set for each input.
+        for i, shade in enumerate(("#84d6c6", "#46bfbd", "#369ac0", "#345fb4")):
+            left = x - 54 + 29 * i
+            right = left + 21
+            h = 91 - 14 * i
+            draw.polygon(points((left, y - h), (right, y - h + 10),
+                                (right, y + h - 10), (left, y + h)), fill=shade)
+        label(x, y + 130, "ColBERT-PPI", LABEL, NAVY)
+
     def vectors(x, y, hues):
-        line((x - 18, y), (x + 156, y), color="#bfccd9", width=2.5)
-        line((x, y - 127), (x, y + 47), color="#bfccd9", width=2.5)
+        line((x - 8, y), (x + 116, y), color="#bfccd9", width=2.5)
+        line((x, y - 100), (x, y + 39), color="#bfccd9", width=2.5)
         tips = [(31, -122), (99, -112), (132, -68), (150, -23), (133, 36)]
         for hue, (u, v) in zip(hues, tips):
-            arrow(x, y, x + u, y + v, hue, 7.5, 22)
+            arrow(x, y, x + 0.77 * u, y + 0.77 * v, hue, 6.5, 18)
         draw.ellipse(points((x - 6, y - 6), (x + 6, y + 6)), fill=NAVY)
 
     for x, title in [
-        (144, "Inputs"), (462, "Inference"),
+        (98, "Inputs"), (418, "Inference"),
         (965, "Residue-pair complementarity matrix"), (1502, "Residue scores"),
     ]:
         label(x, 44, title, HEADING, NAVY)
 
     phf7, ube2d2, surface = views
-    for view, y, name, color, hues in [
-        (phf7, 192, "PHF7", TEAL, ("#08736f", "#069f96", "#15b894", "#77cebb", "#26869f")),
-        (ube2d2, 469, "UBE2D2", BLUE, ("#3b509f", "#416cdd", "#2895ec", "#7fb4f6", "#7966d7")),
+    encoder_x, encoder_y = 340, 302
+    encoder(encoder_x, encoder_y)
+    for view, y, side, name, color, hues in [
+        (phf7, 192, -1, "PHF7", TEAL, ("#08736f", "#069f96", "#15b894", "#77cebb", "#26869f")),
+        (ube2d2, 469, 1, "UBE2D2", BLUE, ("#3b509f", "#416cdd", "#2895ec", "#7fb4f6", "#7966d7")),
     ]:
-        picture(view, 144, y, 248, 174)
-        label(144, y + 110, name, LABEL, color)
-        arrow(285, y, 347, y)
-        vectors(394, y + 38, hues)
-        # Merge the two sets of vectors into one comparison.
-        u = np.linspace(0, 1, 51)[:, None]
-        curve = ((1 - u)**3 * [563, y] + 3 * (1 - u)**2 * u * [634, y]
-                 + 3 * (1 - u) * u**2 * [580, 286] + u**3 * [636, 286])
-        line(*curve, width=3.5)
-    label(462, 321, "ColBERT-PPI", LABEL, NAVY)
-    arrow(635, 286, 687, 286)
+        picture(view, 98, y, 172, 174)
+        label(98, y + 101, name, LABEL, color)
+        curved_arrow(194, y, encoder_x - 64, encoder_y + side * 43)
+        curved_arrow(encoder_x + 68, encoder_y + side * 23, 472, y)
+        vectors(489, y + 33, hues)
+        curve((618, y), (658, y), (621, 286), (654, 286), samples=51)
+    arrow(652, 286, 692, 286, head=15)
 
     # Preserve individual cells and place each tick at its residue's center.
     x, y, w, h = 770, 165, 440, 242

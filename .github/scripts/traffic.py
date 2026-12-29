@@ -46,86 +46,77 @@ def chart(months):
     first, last = rows[0][0], rows[-1][0]
     totals = list(accumulate(count for _, count in rows))
     step = max(1, ceil(totals[-1] / 4))
-    height = 420 if len(months) > 1 else 224
-    title = f"{calendar.month_name[month.month]} {month.year}"
-    coverage = f"{first.day}–{last.day}" if first != last else str(first.day)
-    period = f"{coverage} {calendar.month_abbr[month.month]} · UTC"
-    if len(rows) != (last - first).days + 1:
-        period = f"{len(rows)} days recorded · UTC"
-
-    navy, slate, teal = "#102656", "#486382", "#048a82"
+    period = f"{calendar.month_name[month.month]} {month.year}"
+    navy, slate, teal = "#071857", "#3d587c", "#008e87"
     svg = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 {height}" width="1000" height="{height}" role="img" aria-labelledby="title desc">',
-        f'<title id="title">{title} · {totals[-1]:,} repository views</title>',
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="258" viewBox="0 0 1000 258" role="img" aria-labelledby="title desc">',
+        f'<title id="title">{period} · {totals[-1]:,} repository views</title>',
         f'<desc id="desc">Cumulative page views for {first} to {last} UTC. Only recorded days are included.</desc>',
-        f'<rect width="1000" height="{height}" rx="16" fill="#f7fafc"/>',
-        '<g font-family="Arial, Helvetica, sans-serif">',
+        '<rect width="1000" height="258" rx="12" fill="white"/>',
     ]
 
-    def label(x, y, value, size=16, color=slate, anchor="start", weight=400):
-        svg.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{color}" '
-                   f'text-anchor="{anchor}" font-weight="{weight}">{value}</text>')
+    # SVGs embedded in GitHub cannot load web fonts. Use the same Balsamiq
+    # Sans outlines as the README diagrams (1000 units/em, see fonts/OFL.txt).
+    lettering = json.loads((Path(__file__).parent / "fonts/lettering.json").read_text())
 
-    def line(x1, y1, x2, y2):
-        svg.append(f'<path d="M{x1} {y1} L{x2} {y2}" fill="none" stroke="#d5e2ee" stroke-width="1.25"/>')
+    def label(x, y, value, size=17, color=slate, anchor="middle", bold=False):
+        font = lettering["bold" if bold else "regular"]
+        scale = size / 1000
+        width = sum(font[c][0] for c in value) * scale
+        x -= {"start": 0, "middle": width / 2, "end": width}[anchor]
+        svg.append(f'<g transform="translate({x:.2f} {y:.2f}) scale({scale} {-scale})" fill="{color}"><title>{value}</title>')
+        offset = 0
+        for char in value:
+            advance, path = font[char]
+            if path:
+                svg.append(f'<path transform="translate({offset})" d="{path}"/>')
+            offset += advance
+        svg.append("</g>")
 
-    label(30, 51, title, 21, navy, weight=600)
-    label(28, 119, f"{totals[-1]:,}", 48 if totals[-1] < 100000 else 35, teal, weight=700)
-    label(30, 151, "Page views", 19, navy)
-    label(30, 192, period)
-    line(236, 26, 236, 198)
-    label(320, 32, "Cumulative views", 18, navy, weight=600)
-    left, right, bottom = 320, 958, 174
+    def stroke(path, color, width, dash=""):
+        pattern = f' stroke-dasharray="{dash}"' if dash else ""
+        svg.append(f'<path d="{path}" fill="none" stroke="{color}" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"{pattern}/>')
+
+    left, right, bottom = 74, 912, 209
+    label(left, 32, "Cumulative views", 25, navy, "start", True)
+    stroke(f"M{left} 42 Q169 39 277 42", "#00b899", 3)
+    label(956, 32, period, 20, slate, "end")
     for tick in range(5):
-        y = bottom - 30 * tick
-        line(left, y, right, y)
-        label(left - 13, y + 5, f"{tick * step:,}", anchor="end")
+        y = bottom - 36 * tick
+        if tick:
+            stroke(f"M{left} {y} Q485 {y + (-1)**tick} {right} {y}", "#ccd9e7", 1.4, "6 8")
+        label(left - 15, y + 5, f"{tick * step:,}", 16, slate, "end")
+    stroke(f"M{left} 61 Q72 136 {left} {bottom} Q508 210 {right+10} {bottom}", "#8b9eb6", 2)
 
-    # Split the line at gaps. Missing dates are not zero-traffic days.
     span = (last - first).days
-    points = []
-    for (day, _), total in zip(rows, totals):
-        x = left + (right - left) * (day - first).days / span if span else left
-        y = bottom - 30 * total / step
-        if points and (day - points[-1][0]).days > 1:
-            points.append(None)
-        points.append((day, x, y))
-    previous = None
-    for point in points:
-        if point and previous:
-            _, x, y = point
-            _, px, py = previous
-            svg.append(f'<path d="M{px:.1f} {py:.1f} L{x:.1f} {y:.1f}" stroke="{teal}" stroke-width="3.5" stroke-linecap="round"/>')
-        if point:
-            _, x, y = point
-            r = 5 if point == points[-1] else 3
-            svg.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{teal}"/>')
-        previous = point
-    ticks = min(5, span + 1)
-    for i in range(ticks):
-        offset = round(i * span / max(1, ticks - 1))
-        day = first + timedelta(days=offset)
-        x = left + (right - left) * offset / max(1, span)
-        label(x, 203, f"{day.day} {calendar.month_abbr[day.month]}", anchor="middle")
 
-    if len(months) > 1:
-        line(30, 224, 970, 224)
-        label(30, 260, "Monthly totals", 19, navy, weight=600)
-        label(970, 260, "* Partial coverage", 16, slate, "end")
-        recent = sorted(months)[-12:]
-        counts = [sum(value for _, value in months[key]) for key in recent]
-        pitch = 932 / len(recent)
-        line(34, 370, 966, 370)
-        for i, (key, count) in enumerate(zip(recent, counts)):
-            x = 34 + (i + 0.5) * pitch
-            h = 74 * count / max(1, max(counts))
-            fill = teal if key == month else "#77a7d9"
-            svg.append(f'<rect x="{x-18:.1f}" y="{370-h:.1f}" width="36" height="{h:.1f}" rx="4" fill="{fill}"/>')
-            label(x, 360 - h, f"{count:,}", 16, navy, "middle")
-            partial = len(months[key]) < calendar.monthrange(key.year, key.month)[1]
-            name = f"{calendar.month_abbr[key.month]} {key.year % 100:02}" + ("*" if partial else "")
-            label(x, 397, name, anchor="middle")
-    return "\n".join(svg + ["</g>", "</svg>", ""])
+    def xpos(day):
+        if not span:
+            return (left + right) / 2
+        return left + (right - left) * (day - first).days / span
+
+    # Keep measured positions exact and give only the stroke a slight curve.
+    previous = None
+    dots = []
+    for i, ((day, _), total) in enumerate(zip(rows, totals)):
+        x, y = xpos(day), bottom - 36 * total / step
+        if previous and day - previous == timedelta(days=1):
+            mid_x, mid_y = (px + x) / 2, (py + y) / 2
+            stroke(f"M{px:.2f} {py:.2f} Q{mid_x:.2f} {mid_y + (-1)**i * 1.4:.2f} {x:.2f} {y:.2f}", teal, 4)
+        dots.append((x, y))
+        previous, px, py = day, x, y
+    for x, y in dots[:-1]:
+        svg.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="4.5" fill="white" stroke="{teal}" stroke-width="2.6"/>')
+    x, y = dots[-1]
+    svg.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="6.5" fill="{teal}"/>')
+    label(x + 16, y + 7, f"{totals[-1]:,}", 21 if totals[-1] < 10000 else 16, teal, "start", True)
+    ticks = min(6, span + 1)
+    for i in range(ticks):
+        day = first + timedelta(days=round(i * span / max(1, ticks - 1)))
+        x = xpos(day)
+        stroke(f"M{x:.2f} 214 v4", "#8b9eb6", 2)
+        label(x, 241, f"{day.day} {calendar.month_abbr[day.month]}")
+    return "\n".join(svg + ["</svg>", ""])
 
 
 def update(source, archive, today):

@@ -17,34 +17,17 @@
   <a href="data/paper/CITATION.cff">Citation</a>
 </p>
 
-![A single-vector model represents myoglobin with one vector. ColBERT-PPI keeps 153 vectors, one for each residue. Five colored dots mark the residues corresponding to the five arrows shown.](docs/multi-vector.png)
+![Myoglobin represented by one protein vector or 153 residue vectors in ColBERT-PPI.](docs/multi-vector.png)
 
 ColBERT-PPI keeps **one vector per residue**. It ranks candidate partners by comparing individual residues and combining their local matches into a score. You can reuse the same protein vectors across many comparisons.
 
-*Five residues of [myoglobin](https://www.rcsb.org/structure/1MBN) and their vectors are shown in matching colors.* [Drawing code](docs/draw_overview.py)
-
 ## 🚀 Quick start
-
-### Check the scorer on CPU
-
-Start with the bundled vectors on Linux. This check needs only NumPy and SciPy.
 
 ```bash
 git clone https://github.com/UR-Free/ColBERT-PPI.git
 cd ColBERT-PPI
 conda create -n colbert-ppi python=3.10 -y
 conda activate colbert-ppi
-python -m pip install numpy==2.2.6 scipy==1.15.3
-python src/check_example.py
-```
-
-Expect `"status": "PASS"`. No GPU or model weights are needed.
-
-### Score protein pairs on GPU
-
-Install the remaining dependencies and download the PPI checkpoint and reference bank.
-
-```bash
 python -m pip install -r requirements.txt
 python src/download.py ppi
 ```
@@ -119,20 +102,6 @@ python src/download.py ppi --archive /path/to/ColBERT-PPI-ppi-weights.zip
 ```
 
 Use `pri` or `benchmarks` for the corresponding archive. Extraction stops if a target file already exists.
-
-</details>
-
-## 🤖 For agent use
-
-<details>
-<summary><strong>Environment, checks and evaluation rules</strong></summary>
-
-- Use the repository root and the `colbert-ppi` environment. Install `requirements.txt` and the additional PRI requirements when needed.
-- Download the required assets with `python src/download.py` followed by `ppi`, `pri` or `benchmarks`. Keep checkpoints and reference banks paired. Set backbone paths in [config/](config/).
-- Verify scoring with `python src/check_example.py`. For inference, check CUDA, select a free GPU and run `python src/predict.py`. Report CUDA failures. Avoid silent CPU fallback and training as an installation check.
-- For tests, run `python -m pip install pytest` and `pytest -q -c src/pytest.ini`.
-- Distinguish saved predictions from fresh inference. Keep test masks and scoring fixed, exclude unjudged pairs and tune on validation data only.
-- Run long jobs detached. Save outputs under `data/results/` and report the command, environment, GPU, model, output paths and checks completed.
 
 </details>
 

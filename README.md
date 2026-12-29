@@ -123,3 +123,7 @@ The script scores the [example pairs](data/examples/pri/predict.json) and writes
   doi     = {10.64898/2026.09.19.752878}
 }
 ```
+
+---
+
+[![Monthly repository traffic and cumulative page views for the latest month](https://raw.githubusercontent.com/UR-Free/ColBERT-PPI/traffic/views.svg)](https://github.com/UR-Free/ColBERT-PPI/tree/traffic)

@@ -9,11 +9,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT license"></a>
 </p>
 
-![A single vector per protein gives one comparison. ColBERT-PPI compares one vector per residue. Five example arrows match the five colored residues and the rows of a schematic heatmap.](docs/multi-vector.png)
+![A single vector per protein gives one comparison. ColBERT-PPI represents each residue with its own vector. Five colored residues and their matching arrows illustrate how local comparisons form an m × n similarity matrix.](docs/multi-vector.png)
 
-ColBERT-PPI keeps **one vector per residue**. For two proteins with *m* and *n* residues, it computes an *m* × *n* matrix of local matches and combines them into a single score to rank candidate partners.
+ColBERT-PPI ranks candidate protein or RNA partners for a query protein. It encodes **one vector per residue or nucleotide**. For two chains of lengths *m* and *n*, the model aggregates an *m* × *n* matrix of local similarities into a single score for the pair.
 
-## 🚀 Quick start
+## Installation
+
+These commands assume Linux, Conda and a CUDA-capable GPU.
 
 ```bash
 git clone https://github.com/UR-Free/ColBERT-PPI.git
@@ -21,81 +23,87 @@ cd ColBERT-PPI
 conda create -n colbert-ppi python=3.10 -y
 conda activate colbert-ppi
 python -m pip install -r requirements.txt
-python src/download.py ppi
 ```
 
-From [SaProt_650M_PDB](https://huggingface.co/westlake-repl/SaProt_650M_PDB/tree/main), download `pytorch_model.bin`, `config.json`, `vocab.txt`, `tokenizer_config.json` and `special_tokens_map.json` into `data/weights/backbones/SaProt_650M_PDB/`. Then score the [example pairs](data/examples/ppi/predict.json).
+From the repository root, download the protein–protein model and its [SaProt backbone](https://huggingface.co/westlake-repl/SaProt_650M_PDB).
+
+```bash
+python src/download.py ppi
+hf download westlake-repl/SaProt_650M_PDB \
+  pytorch_model.bin config.json vocab.txt \
+  tokenizer_config.json special_tokens_map.json \
+  --local-dir data/weights/backbones/SaProt_650M_PDB
+```
+
+## Usage
+
+### Run the example
+
+Run the predictor on the [two protein pairs included in the repository](data/examples/ppi/predict.json).
 
 ```bash
 python src/predict.py
 ```
 
-The script writes `pair_id` and `score` to `data/results/ppi/predictions.json`. **Higher scores rank first.** Scores measure relative compatibility. They do not estimate binding probabilities or affinities.
+### Score your own protein pairs
 
-- [GPU selection](config/ppi.json) defaults to `cuda:0`. Use `CUDA_VISIBLE_DEVICES=1 python src/predict.py` for GPU 1.
-- For your own pairs, start with one PDB per chain. Follow the [Foldseek guide](data/README.md#custom-ppi-inputs), then run `python src/predict.py --input data/user/pairs.json`.
+Install [Foldseek](https://github.com/steineggerlab/foldseek#installation) and save each chain in a separate PDB file with up to 1,024 residues. The structures do not need to be aligned.
 
-## 📊 Evaluate
+Create `pairs.csv` in the repository root. Use a unique ID for each pair and paths relative to the CSV file. Here, one query protein has two candidate partners.
 
-Download the benchmark inputs, labels and saved predictions once.
-
-```bash
-python src/download.py benchmarks
+```csv
+pair_id,structure_a,structure_b
+pair_1,structures/query.pdb,structures/partner_1.pdb
+pair_2,structures/query.pdb,structures/partner_2.pdb
 ```
 
-| Goal | Command | Results |
-| --- | --- | --- |
-| Recalculate paper metrics from saved predictions | `python src/reproduce.py` | `data/results/reproduce/reproduction.json` |
-| Run the PPI model on the test set | `python src/evaluate.py --task ppi --split test` | `data/results/ppi/evaluation/test/` |
+Convert the structures to tokens, then score the pairs.
 
-Only the second command requires the [PPI model](data/README.md#released-readouts), its reference bank and SaProt.
-
-## Models and examples
-
-The downloader checks each archive against the [release manifest](data/weights/manifest.json) before extraction.
-
-| Task | Checkpoint | Required backbones |
-| --- | --- | --- |
-| Protein–protein (PPI) | Epoch 69, with reference bank | SaProt |
-| Protein–RNA (PRI) | 100% PPI initialization, seed 42, epoch 32 | SaProt and ERNIE-RNA |
+```bash
+python src/prepare_pairs.py --manifest pairs.csv \
+  --output data/user/pairs.json
+python src/predict.py --input data/user/pairs.json \
+  --output data/results/my_pairs.json
+```
 
 <details>
 <summary><strong>Score protein–RNA pairs</strong></summary>
 
-The PRI model compares protein residues with RNA nucleotides. Keep the SaProt files, download the [ERNIE-RNA code and weights](https://github.com/Bruce-ywj/ERNIE-RNA) and set `ernie_code` and `ernie_checkpoint` in [config/pri.json](config/pri.json).
+Protein–RNA prediction uses the same SaProt files. Follow the [ERNIE-RNA download link](https://github.com/Bruce-ywj/ERNIE-RNA/blob/main/checkpoint/ERNIE-RNA_checkpoint/ERNIE-RNA_checkpoint.txt) and save the checkpoint as `data/weights/backbones/ERNIE-RNA/ERNIE-RNA_pretrain.pt`.
 
 ```bash
-python -m pip install 'pip<24.1'
+python -m pip install "pip<24.1"
 python -m pip install -r config/requirements-pri.txt
+git clone https://github.com/Bruce-ywj/ERNIE-RNA.git \
+  data/weights/backbones/ERNIE-RNA/code
 python src/download.py pri
 python src/predict.py --task pri
 ```
 
-The examples use pretokenized RNA. For new RNA sequences, you must supply your own preprocessing. The fairseq dependency requires Python 3.10 and may need a C/C++ compiler.
-
-The PRI checkpoint had the highest [validation AUPRC](data/weights/manifest.json) among the three seeds with 100% PPI initialization.
+The command reads the [tokenized protein–RNA pairs](data/examples/pri/predict.json) and writes `data/results/pri/predictions.json`. For custom pairs, supply `--input` with protein tokens in `left_tokens` and RNA tokens in `right_tokens`.
 
 </details>
 
-<details>
-<summary><strong>Run the training demo</strong></summary>
+## Output
 
-Run `python src/train.py --task ppi` or `python src/train.py --task pri` for one epoch on [ten pairs](data/examples/README.md). The PRI demo also needs the PPI checkpoint for initialization.
+`predict.py` prints a JSON array with one entry per pair, in input order. Each entry contains the original `pair_id` and a numeric `score`. The protein–protein example writes `data/results/ppi/predictions.json`. Use `--output` to choose another path.
 
-Demo metrics apply only to these small splits. The release omits the original training data and preprocessing.
+The example scores below are rounded to four decimal places.
 
-</details>
-
-<details>
-<summary><strong>Install a downloaded archive</strong></summary>
-
-```bash
-python src/download.py ppi --archive /path/to/ColBERT-PPI-ppi-weights.zip
+```json
+[
+  {
+    "pair_id": "benchmark_1c40__B1_P02118-R:benchmark_1c40__A2_P01990-L",
+    "score": 0.2668
+  },
+  {
+    "pair_id": "benchmark_1cg5__A2_P56691-R:benchmark_1cg5__B1_P56692-L",
+    "score": 0.2477
+  }
+]
 ```
 
-Use `pri` or `benchmarks` for the corresponding archive. Extraction stops if a target file already exists.
-
-</details>
+To rank partners for the same query, **sort by decreasing score**. Scores measure relative compatibility. They do not estimate interaction probabilities or binding affinities.
 
 ## Citation
 

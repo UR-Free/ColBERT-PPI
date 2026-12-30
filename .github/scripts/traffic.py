@@ -1,4 +1,4 @@
-"""Merge GitHub's rolling page views by UTC date and draw the README chart."""
+"""Archive GitHub traffic by UTC date and plot cumulative visitor-days."""
 
 import argparse
 import base64
@@ -64,22 +64,24 @@ def monotone(points):
     return " ".join(path)
 
 
-def chart(months):
-    """Star History's light Date chart settings applied to monthly page views."""
-    month = max(months)
-    rows = months[month]
-    first, last = rows[0][0], rows[-1][0]
-    totals = list(accumulate(count for _, count in rows))
-    period = f"{calendar.month_name[month.month]} {month.year}"
+def chart(days):
+    """Accumulate daily unique visitors across the entire archive."""
+    dates = sorted(days)
+    first, last = dates[0], dates[-1]
+    # A person visiting on two UTC days contributes two visitor-days.
+    totals = list(accumulate(days[day][1] for day in dates))
+    period = f"Since {calendar.month_abbr[first.month]} {first.day}, {first.year}"
     font = (Path(__file__).parent / "fonts/xkcd.woff").read_bytes()
     encoded_font = base64.b64encode(font).decode("ascii")
     width, height = 800, 800 * 2 / 3
     left, right, top, bottom = 70, width - 30, 60, height - 50
+    baseline = bottom - 12  # Keep zero counts visible above the horizontal axis.
     color = "#dd4528"
     svg = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height:.3f}" viewBox="0 0 {width} {height:.3f}" role="img" aria-labelledby="title desc">',
-        f'<title id="title">{period} · {totals[-1]:,} repository views</title>',
-        f'<desc id="desc">Cumulative page views for {first} to {last} UTC. Only recorded days are included.</desc>',
+        f'<title id="title">Unique visitors · {totals[-1]:,} visitor-days since {first}</title>',
+        f'<desc id="desc">Daily unique visitors to UR-Free/ColBERT-PPI accumulated from {first} to {last}. '
+        'Each visitor counts once per UTC day. Gaps indicate missing data.</desc>',
         '<metadata>Chart settings inspired by Star History (MIT). xkcd Script © ipython/xkcd-font contributors, https://github.com/ipython/xkcd-font · CC BY-NC 3.0 https://creativecommons.org/licenses/by-nc/3.0/</metadata>',
         '<defs>',
         f'<style>@font-face{{font-family:xkcd;src:url(data:application/font-woff;charset=utf-8;base64,{encoded_font}) format("woff")}}text{{font-family:xkcd,cursive;font-size:16px}}</style>',
@@ -96,20 +98,23 @@ def chart(months):
     def ink(path, stroke="black", weight=3):
         svg.append(f'<path d="{path}" fill="none" stroke="{stroke}" stroke-width="{weight}" filter="url(#xkcdify)"/>')
 
-    # A hand-drawn eye distinguishes page views from GitHub stars.
-    ink("M315 23 Q326 7 338 23 Q326 39 315 23 Z", "#009955", 2.2)
-    svg.append('<circle cx="326.5" cy="23" r="4" fill="#009955"/>')
-    text(400, 30, "View History", 20, style="font-weight:bold")
+    ink("M332 18 a4.5 4.5 0 1 1 -9 0 a4.5 4.5 0 1 1 9 0 "
+        "M319 32 C319 22 336 22 336 32 M335 14 C342 13 343 22 336 22 "
+        "M337 25 Q344 25 344 32", "#009955", 2.2)
+    text(417, 30, "Unique visitors", 20, style="font-weight:bold")
     text(400, height - 10, "Date (UTC)", 17)
     text(767, height - 10, period, 16, "end", "fill:#666")
-    svg.append(f'<text text-anchor="middle" transform="translate(25 {height/2:.2f}) rotate(-90)" style="font-size:17px">Cumulative views</text>')
+    svg.append(f'<text text-anchor="middle" transform="translate(25 {height/2:.2f}) rotate(-90)" style="font-size:17px">Cumulative visitor-days</text>')
 
     # Reserve room for the legend if an early plateau reaches the top left.
     span = (last - first).days
     maximum = max(1, totals[-1])
-    if span and any((d - first).days / span < 0.3 and n >= 0.90 * maximum
-                    for (d, _), n in zip(rows, totals)):
+    if span and any((day - first).days / span < 0.3 and total >= 0.90 * maximum
+                    for day, total in zip(dates, totals)):
         maximum *= 1.13
+
+    def ypos(total):
+        return baseline - (baseline - top) * total / maximum
 
     def xpos(day):
         if not span:
@@ -118,28 +123,29 @@ def chart(months):
 
     ink(f"M{left} {top} V{bottom:.2f} H{right}")
     step = max(1, tick_step(maximum / 5))
-    for tick in range(step, int(maximum) + 1, step):
-        y = bottom - (bottom - top) * tick / maximum
-        text(left - 7, y + 5, f"{tick:,}" if tick < 1000 else f"{tick/1000:g}K", 16, "end")
+    for tick in range(0, int(maximum) + 1, step):
+        text(left - 7, ypos(tick) + 5, f"{tick:,}" if tick < 1000 else f"{tick/1000:g}K", 16, "end")
     ticks = min(5, span + 1)
     for i in range(ticks):
         day = first + timedelta(days=round(i * span / max(1, ticks - 1)))
-        text(xpos(day), bottom + 18, f"{calendar.month_abbr[day.month]} {day.day}")
+        month = calendar.month_abbr[day.month]
+        label = f"{month} {day.day}" if span < 180 else f"{month} '{day.year % 100:02d}"
+        text(xpos(day), bottom + 18, label)
 
     # Break the curve at missing dates instead of filling them with zeros.
     runs = [[]]
     previous = first
-    for (day, _), total in zip(rows, totals):
+    for day, total in zip(dates, totals):
         if day - previous > timedelta(days=1):
             runs.append([])
-        runs[-1].append((xpos(day), bottom - (bottom - top) * total / maximum))
+        runs[-1].append((xpos(day), ypos(total)))
         previous = day
     for run in runs:
-        if len(run) == 1:
-            x, y = run[0]
-            svg.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="3" fill="{color}"/>')
-        else:
+        if len(run) > 1:
             ink(monotone(run), color)
+        if len(run) == 1 or run is runs[-1]:
+            x, y = run[-1]
+            svg.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="3.5" fill="{color}"/>')
     svg.append('<g filter="url(#xkcdify)"><rect x="78" y="65" width="193" height="32" rx="5" fill="white" fill-opacity=".85" stroke="black" stroke-width="2"/>'
                f'<rect x="85" y="77" width="8" height="8" rx="2" fill="{color}"/></g>')
     text(99, 85, "UR-Free/ColBERT-PPI", 15, "start")
@@ -156,15 +162,15 @@ def update(source, archive, today):
     days = merge(archive / "daily.csv", json.loads(source.read_text(encoding="utf-8")), today)
     months = defaultdict(list)
     for day, (count, _) in days.items():
-        months[day.replace(day=1)].append((day, count))
-    # A visitor can return on multiple days. Only page views are additive.
-    summary = [(month.strftime("%Y-%m"), sum(v for _, v in rows), len(rows),
-                calendar.monthrange(month.year, month.month)[1]) for month, rows in months.items()]
+        months[day.replace(day=1)].append(count)
+    # Keep the page-view archive independent of the README metric.
+    summary = [(month.strftime("%Y-%m"), sum(counts), len(counts),
+                calendar.monthrange(month.year, month.month)[1]) for month, counts in months.items()]
     archive.mkdir(parents=True, exist_ok=True)
     write_csv(archive / "daily.csv", ["date", "views", "daily_uniques"],
               ((day, *counts) for day, counts in days.items()))
     write_csv(archive / "monthly.csv", ["month", "views", "days_recorded", "days_in_month"], summary)
-    (archive / "views.svg").write_text(chart(months), encoding="utf-8")
+    (archive / "views.svg").write_text(chart(days), encoding="utf-8")
     print(f"Archived {len(days)} days through {max(days)} UTC")
 
 

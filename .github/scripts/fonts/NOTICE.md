@@ -1,6 +1,6 @@
 # Chart credits
 
-The traffic chart uses the [Star History](https://github.com/star-history/star-history/tree/296d5c739fcd4795cf0f8ea1eb5e0cf89c747b84/shared/packages) light theme and date chart settings. The local renderer plots GitHub repository views.
+The traffic chart uses the [Star History](https://github.com/star-history/star-history/tree/296d5c739fcd4795cf0f8ea1eb5e0cf89c747b84/shared/packages) light theme and date chart settings. It sums daily unique visitors from the first archived date. Each visitor counts once per UTC day.
 
 ## xkcd Script
 

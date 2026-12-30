@@ -126,4 +126,4 @@ The script scores the [example pairs](data/examples/pri/predict.json) and writes
 
 ---
 
-[![Monthly repository traffic and cumulative page views for the latest month](https://raw.githubusercontent.com/UR-Free/ColBERT-PPI/traffic/views.svg)](https://github.com/UR-Free/ColBERT-PPI/tree/traffic)
+[![Cumulative unique visitors to ColBERT-PPI since tracking began, counted once per UTC day](https://raw.githubusercontent.com/UR-Free/ColBERT-PPI/traffic/views.svg)](https://github.com/UR-Free/ColBERT-PPI/tree/traffic)
